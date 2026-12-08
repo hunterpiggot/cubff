@@ -1,58 +1,17 @@
 #!/usr/bin/env bash
-# Run the named experiments one after another.
+# Old entry point, kept so existing commands still work.
+# It now adds the experiments to the END of the two-lane queue and makes sure
+# the runner is going. See experiments/queue.sh (pilots can jump ahead with
+# "queue.sh pilot NAME"). Runner output goes to ~/alife/runs/queue.out.
 #
-# Usage:   nohup experiments/run_queue.sh e006control e006treatment \
-#              > ~/alife/runs/queue.out 2>&1 &
-#
-# Safe to stop and restart: finished seeds are skipped.
-# If another soup is already running on this machine, the queue waits for it.
+# Usage:   experiments/run_queue.sh e006control e006treatment
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
-FIRST=${FIRST:-1}
-LAST=${LAST:-20}
-export LANG_NAME=${LANG_NAME:-bff_noheads}
-
-while pgrep -f "run_seeds.sh" > /dev/null || pgrep -f "bin/main --lang" > /dev/null; do
-  echo "another soup is running, waiting... ($(date '+%H:%M'))"
-  sleep 60
-done
-
-run() {
-  case "$1" in
-    e003) # smaller soup: 2^15 programs instead of 2^17
-      PREFIX=e003_n15_seed EXTRA_ARGS="--num 32768" "$HERE/run_seeds.sh" "$FIRST" "$LAST" ;;
-    e002) # no random mutation at all
-      PREFIX=e002_nomut_seed EXTRA_ARGS="--mutation_prob 0" "$HERE/run_seeds.sh" "$FIRST" "$LAST" ;;
-    e005) # four times longer: 64,000 epochs instead of 16,000
-      PREFIX=e005_long_seed MAX_EPOCHS=64000 "$HERE/run_seeds.sh" "$FIRST" "$LAST" ;;
-    e004) # larger soup: 2^19 programs instead of 2^17
-      PREFIX=e004_n19_seed EXTRA_ARGS="--num 524288" "$HERE/run_seeds.sh" "$FIRST" "$LAST" ;;
-    e006pilot) # E006 pilot: treatment settings, seeds 101-105, judged on takeover only
-      LANG_NAME=bff_fuel PREFIX=e006_pilot_seed \
-        EXTRA_ARGS="--fuel_mode split --fuel_push ${E006_SPLIT:-0.25} --fuel_pull ${E006_SPLIT:-0.25}" \
-        "$HERE/run_seeds.sh" 101 105 ;;
-    e006control) # E006 control: one shared fuel
-      LANG_NAME=bff_fuel PREFIX=e006_control_seed \
-        EXTRA_ARGS="--fuel_mode shared --fuel_push ${E006_SHARED:-0.5}" \
-        "$HERE/run_seeds.sh" "$FIRST" "$LAST" ;;
-    e006treatment) # E006 treatment: push fuel and pull fuel
-      LANG_NAME=bff_fuel PREFIX=e006_treatment_seed \
-        EXTRA_ARGS="--fuel_mode split --fuel_push ${E006_SPLIT:-0.25} --fuel_pull ${E006_SPLIT:-0.25}" \
-        "$HERE/run_seeds.sh" "$FIRST" "$LAST" ;;
-    *) echo "unknown experiment '$1' (use e002, e003, e004, e005, e006pilot, e006control, e006treatment)" >&2; exit 1 ;;
-  esac
-}
-
 if (( $# == 0 )); then
-  echo "usage: run_queue.sh EXPERIMENT [EXPERIMENT...]" >&2
-  echo "  e006pilot e006control e006treatment   (E006: two fuels)" >&2
-  echo "  e003 e002 e005 e004                   (parked settings-only runs)" >&2
+  echo "usage: run_queue.sh EXPERIMENT [EXPERIMENT...]   (see experiments/queue.sh)" >&2
   exit 1
 fi
-for exp in "$@"; do
-  for e in $exp; do
-    echo "===== $e starting at $(date '+%Y-%m-%d %H:%M:%S') ====="
-    run "$e"
-    echo "===== $e finished at $(date '+%Y-%m-%d %H:%M:%S') ====="
-  done
-done
+# shellcheck disable=SC2068
+"$HERE/queue.sh" add $@
+"$HERE/queue.sh" start
+"$HERE/queue.sh" list
