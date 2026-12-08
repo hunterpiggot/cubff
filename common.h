@@ -95,6 +95,15 @@ struct SimulationParams {
   // Log running-code families and byte-ruler families at every callback
   // (BFF languages only; E008 room test).
   bool room_stats = false;
+  // E009 absorb (bff_absorb only). absorb_on switches on the absorb, insert
+  // and delete instructions; off, bff_absorb is stock bff_noheads. max_len is
+  // the longest a program may grow. absorb_stats logs the E009 measures.
+  // stream != 0 gives a different random stream for the same seed (repeats
+  // that start from the same saved soup).
+  bool absorb_on = false;
+  size_t max_len = 512;
+  bool absorb_stats = false;
+  size_t stream = 0;
 };
 
 struct SimulationState {
@@ -145,6 +154,24 @@ struct SimulationState {
   float top_ruler_share = 0;
   size_t fixed16_families = 0; // near-copies, fixed 16-byte ruler
   float top_fixed16_share = 0;
+  // Filled only when params.absorb_stats is set (bff_absorb, E009). Sample
+  // measures use kFamilySample programs, each run alone.
+  double eff_families = 0;       // exp(Shannon entropy) of family shares,
+                                 // families = running code within 25%
+  size_t families_all = 0;       // number of those families, any size
+  float top_family25_share = 0;  // share held by the largest of them
+  size_t run_families_exact = 0; // identical running code, >= 1% (E008-style)
+  float multi_part_share = 0;    // sampled programs that are fused and run
+                                 // code in more than one original part
+  float sample_fused_share = 0;  // sampled programs that are fused
+  float fused_share = 0;         // all programs that are fused
+  float len_mean = 0;
+  size_t len_max = 0;
+  float share_over64 = 0;
+  size_t absorbs = 0;            // since the last log row
+  size_t inserts = 0;
+  size_t deletes = 0;
+  size_t junction_overflow = 0;  // junctions dropped (more than 15 parts)
 };
 
 struct LanguageInterface {

@@ -14,13 +14,49 @@
 #
 # To add an experiment, add a case below and its name to EXP_NAMES.
 
-EXP_NAMES="e008_32 e008_64 e008_128 e006pilot e006control e006treatment e007b_p1_pilot e007b_off_pilot e007b_loose_pilot e007b_strict_pilot e007b_p1 e007b_off e007b_loose e007b_strict e007pilot e007pilot3 e007pilot4 e007control e007loose e007strict e007strict3 e003 e002 e005 e004"
+EXP_NAMES="e009_bench_off e009_bench_on e009_cal_r1 e009_cal_r2 e009_cal_r3 e009_cal_r4 e009_off_r1 e009_off_r2 e009_off_r3 e009_off_r4 e009_on_r1 e009_on_r2 e009_on_r3 e009_on_r4 e009_fromstart e008_32 e008_64 e008_128 e006pilot e006control e006treatment e007b_p1_pilot e007b_off_pilot e007b_loose_pilot e007b_strict_pilot e007b_p1 e007b_off e007b_loose e007b_strict e007pilot e007pilot3 e007pilot4 e007control e007loose e007strict e007strict3 e003 e002 e005 e004"
 
 exp_config() {
   PREFIX= LANG_NAME=bff_noheads EXTRA_ARGS= MAX_EPOCHS=16000
   SEED_FIRST=1 SEED_LAST=20 DESC=
   CHECKPOINT_AT= LOAD_PREFIX= LOAD_EPOCH= SEEDS= BIN_NAME=main
   case "$1" in
+    # E009 absorb (pre-registered and signed off Dec 8, 2026). Starts from
+    # E007's saved plain-BFF soups at epoch 16,000 (seeds 2 7 10 11 12 15);
+    # each repeat rN is a different random stream (--stream N), the same for
+    # both arms, so off and on runs are paired. Order: benchmark, then
+    # calibration gate (all-off, 1,000 epochs; must pass before any all-on
+    # run is queued), then the main arms to epoch 48,000 (32,000 after the
+    # split), then the exploratory arm. --absorb_stats adds one log row for
+    # the starting soup. bff_absorb is in the stock build (bin/main).
+    e009_bench_off)
+      DESC="E009 speed benchmark: all-off, seed 2, 1,000 epochs, no stats"
+      LANG_NAME=bff_absorb PREFIX=e009_bench_off_seed EXTRA_ARGS="--stream 1"
+      MAX_EPOCHS=17000 LOAD_PREFIX=e007c_p1_seed LOAD_EPOCH=16000 ;;
+    e009_bench_on)
+      DESC="E009 speed benchmark: all-on, seed 2, 1,000 epochs, no stats (not scored)"
+      LANG_NAME=bff_absorb PREFIX=e009_bench_on_seed EXTRA_ARGS="--absorb --stream 1 --max_len ${E009_MAX_LEN:-512}"
+      MAX_EPOCHS=17000 LOAD_PREFIX=e007c_p1_seed LOAD_EPOCH=16000 ;;
+    e009_cal_r[1-4])
+      DESC="E009 calibration gate: all-off, 1,000 epochs, repeat ${1#e009_cal_r}"
+      LANG_NAME=bff_absorb PREFIX=e009_cal_r${1#e009_cal_r}_seed
+      EXTRA_ARGS="--absorb_stats --stream ${1#e009_cal_r}"
+      MAX_EPOCHS=17000 LOAD_PREFIX=e007c_p1_seed LOAD_EPOCH=16000 ;;
+    e009_off_r[1-4])
+      DESC="E009 control (all-off) to epoch 48,000, repeat ${1#e009_off_r}"
+      LANG_NAME=bff_absorb PREFIX=e009_off_r${1#e009_off_r}_seed
+      EXTRA_ARGS="--absorb_stats --stream ${1#e009_off_r}"
+      MAX_EPOCHS=48000 LOAD_PREFIX=e007c_p1_seed LOAD_EPOCH=16000 ;;
+    e009_on_r[1-4])
+      DESC="E009 treatment (absorb, insert, delete on) to epoch 48,000, repeat ${1#e009_on_r}"
+      LANG_NAME=bff_absorb PREFIX=e009_on_r${1#e009_on_r}_seed
+      EXTRA_ARGS="--absorb --absorb_stats --stream ${1#e009_on_r} --max_len ${E009_MAX_LEN:-512}"
+      MAX_EPOCHS=48000 LOAD_PREFIX=e007c_p1_seed LOAD_EPOCH=16000 ;;
+    e009_fromstart)
+      DESC="E009 exploratory: all-on from epoch 1, 32,000 epochs (no verdict)"
+      LANG_NAME=bff_absorb PREFIX=e009_fromstart_seed
+      EXTRA_ARGS="--absorb --absorb_stats --max_len ${E009_MAX_LEN:-512}"
+      MAX_EPOCHS=32000 ;;
     # E008 room test: plain BFF with 32-, 64- and 128-byte programs, 24,000
     # epochs, running-code and byte-ruler families logged every 64 epochs.
     # Seeds 1-20; top-up seeds 21-30 only if an arm has < 6 counted seeds
@@ -127,6 +163,8 @@ exp_config() {
   esac
   # FIRST / LAST in the environment still override the seed range, as before.
   case "$1" in
+    e009_bench_*) SEEDS="2" ;;
+    e009_cal_*|e009_off_*|e009_on_*) SEEDS="2 7 10 11 12 15" ;;
     e007c_*_pilot) SEEDS="2 7 10 11 12 15" ;;
     e007c_*) SEEDS="2 7 10 11 12 15 $(seq -s ' ' 21 40)" SEED_FIRST=1 SEED_LAST=40 ;;
     e007b_*_pilot) SEED_LAST=12 ;;

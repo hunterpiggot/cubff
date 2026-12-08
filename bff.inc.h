@@ -452,5 +452,8 @@ struct Bff {
   }
 };
 
+// bff_absorb.cu reuses Bff as a base and registers its own language.
+#ifndef BFF_NO_REGISTER
 REGISTER(Bff);
+#endif
 }  // namespace

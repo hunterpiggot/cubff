@@ -224,6 +224,17 @@ FLAG(bool, lock_stats, false,
 FLAG(bool, room_stats, false,
      "log running-code families (executed-bytes fingerprint) and byte-ruler "
      "families, for the E008 room test (BFF languages)");
+FLAG(bool, absorb, false,
+     "switch on the absorb, insert and delete instructions (bff_absorb only, "
+     "E009); off, bff_absorb runs exactly like bff_noheads");
+FLAG(size_t, max_len, 512,
+     "longest a program may grow, in bytes (bff_absorb only)");
+FLAG(bool, absorb_stats, false,
+     "log the E009 measures: families, fused programs, lengths, instruction "
+     "counts (bff_absorb only)");
+FLAG(size_t, stream, 0,
+     "random stream: same seed and soup, different randomness (bff_absorb "
+     "only; 0 = the seed's own stream)");
 FLAG(bool, fuel_stats, false,
      "log copy counts and program-type counts (bff_fuel only)");
 FLAG(std::optional<size_t>, stopping_selfrep_count, std::nullopt,
@@ -270,12 +281,28 @@ int main(int argc, char **argv) {
       fprintf(stderr, "lock_stats and fuel_stats cannot be combined\n");
       return 1;
     }
+    params.absorb_on = GetFlag(FLAGS_absorb);
+    params.max_len = GetFlag(FLAGS_max_len);
+    params.absorb_stats = GetFlag(FLAGS_absorb_stats);
+    params.stream = GetFlag(FLAGS_stream);
+    if ((params.absorb_on || params.absorb_stats || params.stream != 0 ||
+         params.max_len != 512) &&
+        GetFlag(FLAGS_lang) != "bff_absorb") {
+      fprintf(stderr, "absorb, absorb_stats, stream and max_len need --lang "
+                      "bff_absorb\n");
+      return 1;
+    }
     params.room_stats = GetFlag(FLAGS_room_stats);
     if (params.room_stats && (params.lock_stats || params.fuel_stats)) {
       fprintf(stderr, "room_stats cannot be combined with lock_stats or "
                       "fuel_stats\n");
       return 1;
     }
+  }
+  if (GetFlag(FLAGS_lang) == "bff_absorb" &&
+      (!GetFlag(FLAGS_draw_to).empty() || !GetFlag(FLAGS_draw_to_2d).empty())) {
+    fprintf(stderr, "draw_to and draw_to_2d do not support bff_absorb\n");
+    return 1;
   }
   params.save_to = GetFlag(FLAGS_checkpoint_dir);
   params.save_interval = GetFlag(FLAGS_save_interval);
@@ -386,7 +413,14 @@ int main(int argc, char **argv) {
     FILE *logfile = nullptr;
     if (log_to.has_value()) {
       logfile = CheckFopen(log_to->c_str(), "w");
-      if (params.room_stats) {
+      if (params.absorb_stats) {
+        fprintf(logfile,
+                "epoch,brotli_size,soup_size,higher_entropy,eff_families,"
+                "families_all,top_family25_share,run_families_exact,"
+                "multi_part_share,sample_fused_share,fused_share,len_mean,"
+                "len_max,share_over64,absorbs,inserts,deletes,"
+                "junction_overflow\n");
+      } else if (params.room_stats) {
         fprintf(logfile,
                 "epoch,brotli_size,soup_size,higher_entropy,run_families,"
                 "top_run_share,empty_run_share,ruler_families,top_ruler_share,"
@@ -441,7 +475,8 @@ int main(int argc, char **argv) {
         }
         printf("\n\n\n");
 
-        for (size_t i = 0; i < std::min<size_t>(48, params.num_programs / 2);
+        for (size_t i = 0; i < std::min<size_t>(48, params.num_programs / 2) &&
+                           (i + 1) * 2 * kSingleTapeSize <= state.soup.size();
              i++) {
           size_t separators[1] = {kSingleTapeSize};
           if (params.eval_selfrep) {
@@ -456,7 +491,19 @@ int main(int argc, char **argv) {
       }
 
       if (logfile) {
-        if (params.room_stats) {
+        if (params.absorb_stats) {
+          fprintf(logfile,
+                  "%zu,%zu,%zu,%f,%f,%zu,%f,%zu,%f,%f,%f,%f,%zu,%f,%zu,%zu,%zu,"
+                  "%zu\n",
+                  state.epoch, state.brotli_size,
+                  state.soup.size() / kSingleTapeSize, state.higher_entropy,
+                  state.eff_families, state.families_all,
+                  state.top_family25_share, state.run_families_exact,
+                  state.multi_part_share, state.sample_fused_share,
+                  state.fused_share, state.len_mean, state.len_max,
+                  state.share_over64, state.absorbs, state.inserts,
+                  state.deletes, state.junction_overflow);
+        } else if (params.room_stats) {
           fprintf(logfile, "%zu,%zu,%zu,%f,%zu,%f,%f,%zu,%f,%zu,%f\n",
                   state.epoch, state.brotli_size,
                   state.soup.size() / kSingleTapeSize, state.higher_entropy,
