@@ -693,6 +693,38 @@ void Simulation<Language>::RunSimulation(
         state.top_share = top * 1.0 / num_programs;
       }
 
+      if (params.lock_stats) {
+        const size_t body_len = kSingleTapeSize - 2;
+        size_t min_count = (num_programs + 99) / 100;
+        std::unordered_map<std::string, uint32_t> body_counts;
+        body_counts.reserve(num_programs);
+        size_t key_counts[256] = {};
+        size_t lock_counts[256] = {};
+        for (size_t i = 0; i < num_programs; i++) {
+          const uint8_t *prog = state.soup.data() + i * kSingleTapeSize;
+          body_counts[std::string((const char *)prog, body_len)]++;
+          key_counts[prog[body_len]]++;
+          lock_counts[prog[body_len + 1]]++;
+        }
+        size_t top_body = 0;
+        state.body_types = 0;
+        for (const auto &[body, count] : body_counts) {
+          if (count > top_body) top_body = count;
+          if (count >= min_count) state.body_types++;
+        }
+        state.top_body_share = top_body * 1.0 / num_programs;
+        state.lock_types = state.key_types = 0;
+        state.top_lock = state.top_key = 0;
+        for (int v = 0; v < 256; v++) {
+          if (lock_counts[v] >= min_count) state.lock_types++;
+          if (key_counts[v] >= min_count) state.key_types++;
+          if (lock_counts[v] > lock_counts[state.top_lock]) state.top_lock = v;
+          if (key_counts[v] > key_counts[state.top_key]) state.top_key = v;
+        }
+        state.top_lock_share = lock_counts[state.top_lock] * 1.0 / num_programs;
+        state.top_key_share = key_counts[state.top_key] * 1.0 / num_programs;
+      }
+
       for (size_t i = 0; i < state.frequent_bytes.size(); i++) {
         uint8_t c = sorted[i];
         char chmem[32];

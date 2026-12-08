@@ -218,6 +218,9 @@ FLAG(double, fuel_push, 1.0,
      "the shared fuel)");
 FLAG(double, fuel_pull, 1.0,
      "pull-fuel tickets per epoch as a fraction of pairs (split mode only)");
+FLAG(bool, lock_stats, false,
+     "log body-type, key and lock statistics (any language; byte 62 is read "
+     "as the key and byte 63 as the lock)");
 FLAG(bool, fuel_stats, false,
      "log copy counts and program-type counts (bff_fuel only)");
 FLAG(std::optional<size_t>, stopping_selfrep_count, std::nullopt,
@@ -259,6 +262,11 @@ int main(int argc, char **argv) {
       return 1;
     }
     if (params.fuel_mode != 0) params.fuel_stats = true;
+    params.lock_stats = GetFlag(FLAGS_lock_stats);
+    if (params.lock_stats && params.fuel_stats) {
+      fprintf(stderr, "lock_stats and fuel_stats cannot be combined\n");
+      return 1;
+    }
   }
   params.save_to = GetFlag(FLAGS_checkpoint_dir);
   params.save_interval = GetFlag(FLAGS_save_interval);
@@ -366,7 +374,12 @@ int main(int argc, char **argv) {
     FILE *logfile = nullptr;
     if (log_to.has_value()) {
       logfile = CheckFopen(log_to->c_str(), "w");
-      if (params.fuel_stats) {
+      if (params.lock_stats) {
+        fprintf(logfile,
+                "epoch,brotli_size,soup_size,higher_entropy,body_types,"
+                "top_body_share,lock_types,top_lock,top_lock_share,key_types,"
+                "top_key,top_key_share\n");
+      } else if (params.fuel_stats) {
         fprintf(logfile,
                 "epoch,brotli_size,soup_size,higher_entropy,push_copies,"
                 "pull_copies,push_wanting,pull_wanting,common_types,"
@@ -426,7 +439,14 @@ int main(int argc, char **argv) {
       }
 
       if (logfile) {
-        if (params.fuel_stats) {
+        if (params.lock_stats) {
+          fprintf(logfile, "%zu,%zu,%zu,%f,%zu,%f,%zu,%d,%f,%zu,%d,%f\n",
+                  state.epoch, state.brotli_size,
+                  state.soup.size() / kSingleTapeSize, state.higher_entropy,
+                  state.body_types, state.top_body_share, state.lock_types,
+                  state.top_lock, state.top_lock_share, state.key_types,
+                  state.top_key, state.top_key_share);
+        } else if (params.fuel_stats) {
           fprintf(logfile, "%zu,%zu,%zu,%f,%zu,%zu,%zu,%zu,%zu,%f,%zu,%zu,%zu\n",
                   state.epoch, state.brotli_size,
                   state.soup.size() / kSingleTapeSize, state.higher_entropy,

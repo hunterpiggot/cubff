@@ -78,6 +78,10 @@ struct SimulationParams {
   double fuel_pull = 1.0;
   // Log copy counts and program-type counts at every callback.
   bool fuel_stats = false;
+  // Log body-type, key and lock statistics at every callback (any language).
+  // A program's body is its first kSingleTapeSize - 2 bytes; byte 62 is read
+  // as its key and byte 63 as its lock.
+  bool lock_stats = false;
 };
 
 struct SimulationState {
@@ -107,6 +111,15 @@ struct SimulationState {
   size_t push_only_types = 0;
   size_t pull_only_types = 0;
   size_t both_types = 0;
+  // Filled only when params.lock_stats is set.
+  size_t body_types = 0;      // distinct bodies each holding >= 1% of soup
+  float top_body_share = 0;   // share held by the commonest body
+  size_t lock_types = 0;      // distinct lock values each holding >= 1%
+  int top_lock = 0;           // commonest lock value
+  float top_lock_share = 0;
+  size_t key_types = 0;       // distinct key values each holding >= 1%
+  int top_key = 0;            // commonest key value
+  float top_key_share = 0;
 };
 
 struct LanguageInterface {
