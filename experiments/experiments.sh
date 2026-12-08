@@ -12,7 +12,7 @@
 #
 # To add an experiment, add a case below and its name to EXP_NAMES.
 
-EXP_NAMES="e006pilot e006control e006treatment e007pilot e007control e007loose e007strict e003 e002 e005 e004"
+EXP_NAMES="e006pilot e006control e006treatment e007pilot e007pilot3 e007control e007loose e007strict e007strict3 e003 e002 e005 e004"
 
 exp_config() {
   PREFIX= LANG_NAME=bff_noheads EXTRA_ARGS= MAX_EPOCHS=16000
@@ -43,6 +43,13 @@ exp_config() {
     e007strict)
       DESC="E007 strict arm: key fits when 2 (or E007_STRICT) or fewer bits differ"
       LANG_NAME=bff_lock${E007_STRICT:-2} PREFIX=e007_strict_seed EXTRA_ARGS="--lock_stats" ;;
+    e007pilot3)
+      DESC="E007 fallback pilot: strict lock loosened to 3 bits, seeds 101-105, takeover only"
+      LANG_NAME=bff_lock3 PREFIX=e007_pilot3_seed SEED_FIRST=101 SEED_LAST=105
+      EXTRA_ARGS="--lock_stats" ;;
+    e007strict3)
+      DESC="E007 strict arm, fallback: key fits when 3 or fewer bits differ"
+      LANG_NAME=bff_lock3 PREFIX=e007_strict3_seed EXTRA_ARGS="--lock_stats" ;;
     e003)
       DESC="E003: smaller soup, 2^15 programs instead of 2^17"
       PREFIX=e003_n15_seed EXTRA_ARGS="--num 32768" ;;
