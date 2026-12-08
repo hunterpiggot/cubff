@@ -353,6 +353,69 @@ struct Bff {
                                      int &pc);
 #endif
 
+#ifdef BFF_FUEL
+  // Which fuels a tape would draw on: push fuel if it contains the push
+  // command (.), pull fuel if it contains the pull command (,).
+  static __device__ __host__ void FuelWants(const uint8_t *tape, size_t len,
+                                            bool &push, bool &pull) {
+    push = false;
+    pull = false;
+    for (size_t i = 0; i < len; i++) {
+      BffOp kind = GetOpKind(tape[i]);
+      if (kind == BffOp::kCopy01) push = true;
+      if (kind == BffOp::kCopy10) pull = true;
+    }
+  }
+
+  // Same as Evaluate, except that a copy command only takes effect when the
+  // pair holds a ticket for its fuel. A blocked copy still costs a step.
+  // npush / npull count the copies that did take effect.
+  static __device__ size_t EvaluateFuel(uint8_t *tape, size_t stepcount,
+                                        bool debug, bool allow_push,
+                                        bool allow_pull,
+                                        unsigned long long &npush,
+                                        unsigned long long &npull) {
+    size_t nskip = 0;
+
+    int pos = 0;
+    int head0_pos = 0;
+    int head1_pos = 0;
+
+    InitialState(tape, head0_pos, head1_pos, pos);
+
+    size_t i = 0;
+    for (; i < stepcount; i++) {
+      head0_pos = head0_pos & (2 * kSingleTapeSize - 1);
+      head1_pos = head1_pos & (2 * kSingleTapeSize - 1);
+      BffOp kind = GetOpKind(tape[pos]);
+      if (kind == BffOp::kCopy01) {
+        if (allow_push) {
+          tape[head1_pos] = tape[head0_pos];
+          npush++;
+        }
+      } else if (kind == BffOp::kCopy10) {
+        if (allow_pull) {
+          tape[head0_pos] = tape[head1_pos];
+          npull++;
+        }
+      } else if (!EvaluateOne(tape, head0_pos, head1_pos, pos)) {
+        nskip++;
+      }
+      if (pos < 0) {
+        i++;
+        break;
+      }
+      pos++;
+      if (pos >= 2 * kSingleTapeSize) {
+        i++;
+        break;
+      }
+    }
+
+    return i - nskip;
+  }
+#endif
+
   static __device__ size_t Evaluate(uint8_t *tape, size_t stepcount,
                                     bool debug) {
     size_t nskip = 0;

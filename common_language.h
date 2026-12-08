@@ -22,6 +22,8 @@
 #include <cstdio>
 #include <cstring>
 #include <functional>
+#include <type_traits>
+#include <unordered_map>
 #include <random>
 #include <string>
 #include <vector>
@@ -154,12 +156,61 @@ __global__ void InitPrograms(size_t seed, size_t num_programs,
   }
 }
 
+// A language "has fuel" if it defines EvaluateFuel and FuelWants. Only such
+// languages are affected by the fuel parameters; every other language runs
+// exactly the code it ran before.
+template <typename Language, typename = void>
+struct HasFuel : std::false_type {};
+template <typename Language>
+struct HasFuel<Language, std::void_t<decltype(&Language::EvaluateFuel)>>
+    : std::true_type {};
+
+// Fuel parameters for one epoch. Thresholds are out of 2^32: a pair wins a
+// ticket when its 32-bit lottery number is below the threshold.
+struct FuelEpoch {
+  int mode = 0;
+  uint64_t push_threshold = 1ULL << 32;
+  uint64_t pull_threshold = 1ULL << 32;
+};
+
+// Counts, over all pairs of this epoch, how many contain the push command,
+// the pull command, or either. counters = {push, pull, either}.
+template <typename Language>
+__global__ void CountFuelDemand(const uint8_t *programs,
+                                const uint32_t *shuf_idx, size_t num_programs,
+                                size_t num_indices,
+                                unsigned long long *counters) {
+  size_t index = GetIndex();
+  unsigned long long push = 0, pull = 0, either = 0;
+  if constexpr (HasFuel<Language>::value) {
+    if (index < num_indices && 2 * index < num_programs) {
+      uint8_t tape[2 * kSingleTapeSize] = {};
+      uint32_t p1 = shuf_idx[2 * index];
+      uint32_t p2 = shuf_idx[2 * index + 1];
+      for (size_t i = 0; i < kSingleTapeSize; i++) {
+        tape[i] = programs[p1 * kSingleTapeSize + i];
+        tape[i + kSingleTapeSize] = programs[p2 * kSingleTapeSize + i];
+      }
+      bool wp = false, wl = false;
+      Language::FuelWants(tape, 2 * kSingleTapeSize, wp, wl);
+      push = wp;
+      pull = wl;
+      either = wp || wl;
+    }
+  }
+  IncreaseInsnCount(push, counters);
+  IncreaseInsnCount(pull, counters + 1);
+  IncreaseInsnCount(either, counters + 2);
+}
+
 template <typename Language>
 __global__ void MutateAndRunPrograms(uint8_t *programs,
                                      const uint32_t *shuf_idx, size_t seed,
                                      uint32_t mutation_prob,
                                      unsigned long long *insn_count,
-                                     size_t num_programs, size_t num_indices) {
+                                     size_t num_programs, size_t num_indices,
+                                     FuelEpoch fuel,
+                                     unsigned long long *fuel_counts) {
   size_t index = GetIndex();
   uint8_t tape[2 * kSingleTapeSize] = {};
   if (2 * index >= num_programs) return;
@@ -180,10 +231,36 @@ __global__ void MutateAndRunPrograms(uint8_t *programs,
   }
   bool debug = false;
   size_t ops;
-  if (index < num_indices) {
-    ops = Language::Evaluate(tape, 8 * 1024, debug);
+  if constexpr (HasFuel<Language>::value) {
+    // Ticket lottery. With mode 0 every pair may use both copy commands.
+    bool allow_push = true, allow_pull = true;
+    if (fuel.mode != 0) {
+      uint64_t lottery =
+          SplitMix64(SplitMix64(seed ^ 0xF0E1D2C3B4A59687ULL) + index);
+      uint64_t ticket_a = lottery & 0xFFFFFFFFULL;
+      uint64_t ticket_b = lottery >> 32;
+      if (fuel.mode == 1) {
+        allow_push = allow_pull = ticket_a < fuel.push_threshold;
+      } else {
+        allow_push = ticket_a < fuel.push_threshold;
+        allow_pull = ticket_b < fuel.pull_threshold;
+      }
+    }
+    unsigned long long npush = 0, npull = 0;
+    if (index < num_indices) {
+      ops = Language::EvaluateFuel(tape, 8 * 1024, debug, allow_push,
+                                   allow_pull, npush, npull);
+    } else {
+      ops = 0;
+    }
+    IncreaseInsnCount(npush, fuel_counts);
+    IncreaseInsnCount(npull, fuel_counts + 1);
   } else {
-    ops = 0;
+    if (index < num_indices) {
+      ops = Language::Evaluate(tape, 8 * 1024, debug);
+    } else {
+      ops = 0;
+    }
   }
   for (size_t i = 0; i < kSingleTapeSize; i++) {
     programs[p1 * kSingleTapeSize + i] = tape[i];
@@ -361,6 +438,16 @@ void Simulation<Language>::RunSimulation(
 
   DeviceMemory<uint8_t> programs(kSingleTapeSize * num_programs);
   DeviceMemory<unsigned long long> insn_count(1);
+  DeviceMemory<unsigned long long> fuel_counts(2);
+  DeviceMemory<unsigned long long> fuel_demand(3);
+  {
+    unsigned long long zeros[3] = {0, 0, 0};
+    fuel_counts.Write(zeros, 2);
+    fuel_demand.Write(zeros, 3);
+  }
+  const bool fuel_active =
+      HasFuel<Language>::value && (params.fuel_mode != 0 || params.fuel_stats);
+  unsigned long long last_demand[3] = {0, 0, 0};
 
   CHECK(num_programs % 2 == 0);
 
@@ -487,10 +574,34 @@ void Simulation<Language>::RunSimulation(
 
     shuf_idx.Write(s.data(), num_programs);
 
+    FuelEpoch fuel;
+    if (fuel_active) {
+      unsigned long long zeros[3] = {0, 0, 0};
+      fuel_demand.Write(zeros, 3);
+      RUN((num_programs + 2 * kNumThreads - 1) / (2 * kNumThreads),
+          kNumThreads, CountFuelDemand<Language>, programs.Get(),
+          shuf_idx.Get(), num_programs, num_indices, fuel_demand.Get());
+      Synchronize();
+      fuel_demand.Read(last_demand, 3);
+      auto threshold = [&](double fraction, unsigned long long wanting) {
+        double tickets = fraction * num_indices;
+        if (wanting == 0 || tickets >= wanting) return 1ULL << 32;
+        return (unsigned long long)(tickets / wanting * 4294967296.0);
+      };
+      fuel.mode = params.fuel_mode;
+      if (params.fuel_mode == 1) {
+        fuel.push_threshold = threshold(params.fuel_push, last_demand[2]);
+        fuel.pull_threshold = fuel.push_threshold;
+      } else if (params.fuel_mode == 2) {
+        fuel.push_threshold = threshold(params.fuel_push, last_demand[0]);
+        fuel.pull_threshold = threshold(params.fuel_pull, last_demand[1]);
+      }
+    }
+
     RUN((num_programs + 2 * kNumThreads - 1) / (2 * kNumThreads), kNumThreads,
         MutateAndRunPrograms<Language>, programs.Get(), shuf_idx.Get(),
         seed(epoch), params.mutation_prob, insn_count.Get(), num_programs,
-        num_indices);
+        num_indices, fuel, fuel_counts.Get());
     num_runs += num_indices;
 
     if (epoch % params.callback_interval == 0) {
@@ -544,6 +655,43 @@ void Simulation<Language>::RunSimulation(
       state.bytes_per_prog = brotli_size * 1.0 / num_programs;
       state.h0 = h0;
       state.higher_entropy = h0 - brotli_bpb;
+
+      if (fuel_active && params.fuel_stats) {
+        unsigned long long copies[2] = {0, 0};
+        fuel_counts.Read(copies, 2);
+        unsigned long long zeros[2] = {0, 0};
+        fuel_counts.Write(zeros, 2);
+        state.push_copies = copies[0];
+        state.pull_copies = copies[1];
+        state.push_wanting = last_demand[0];
+        state.pull_wanting = last_demand[1];
+        // Count identical programs; a "common type" holds >= 1% of the soup.
+        std::unordered_map<std::string, uint32_t> type_counts;
+        type_counts.reserve(num_programs);
+        for (size_t i = 0; i < num_programs; i++) {
+          type_counts[std::string(
+              (const char *)state.soup.data() + i * kSingleTapeSize,
+              kSingleTapeSize)]++;
+        }
+        size_t min_count = (num_programs + 99) / 100;
+        size_t top = 0;
+        state.common_types = state.push_only_types = state.pull_only_types =
+            state.both_types = 0;
+        for (const auto &[prog, count] : type_counts) {
+          if (count > top) top = count;
+          if (count < min_count) continue;
+          state.common_types++;
+          if constexpr (HasFuel<Language>::value) {
+            bool wp = false, wl = false;
+            Language::FuelWants((const uint8_t *)prog.data(), kSingleTapeSize,
+                                wp, wl);
+            if (wp && wl) state.both_types++;
+            else if (wp) state.push_only_types++;
+            else if (wl) state.pull_only_types++;
+          }
+        }
+        state.top_share = top * 1.0 / num_programs;
+      }
 
       for (size_t i = 0; i < state.frequent_bytes.size(); i++) {
         uint8_t c = sorted[i];

@@ -210,6 +210,16 @@ FLAG(std::string, draw_to_2d, "",
      "be a square number)");
 FLAG(size_t, grid_width_2d, 0, "width of the 2d grid");
 FLAG(bool, disable_output, false, "disable printing to stdout");
+FLAG(std::string, fuel_mode, "off",
+     "fuel lottery for the copy commands (bff_fuel only): off, shared (one "
+     "fuel for both commands) or split (one fuel each)");
+FLAG(double, fuel_push, 1.0,
+     "push-fuel tickets per epoch as a fraction of pairs (in shared mode: "
+     "the shared fuel)");
+FLAG(double, fuel_pull, 1.0,
+     "pull-fuel tickets per epoch as a fraction of pairs (split mode only)");
+FLAG(bool, fuel_stats, false,
+     "log copy counts and program-type counts (bff_fuel only)");
 FLAG(std::optional<size_t>, stopping_selfrep_count, std::nullopt,
      "stop when that many programs appear to be self-replicators");
 
@@ -228,6 +238,28 @@ int main(int argc, char **argv) {
   params.fixed_shuffle = GetFlag(FLAGS_fixed_shuffle);
   params.zero_init = GetFlag(FLAGS_zero_init);
   params.eval_selfrep = GetFlag(FLAGS_eval_selfrep);
+  {
+    std::string fuel_mode = GetFlag(FLAGS_fuel_mode);
+    if (fuel_mode == "off") {
+      params.fuel_mode = 0;
+    } else if (fuel_mode == "shared") {
+      params.fuel_mode = 1;
+    } else if (fuel_mode == "split") {
+      params.fuel_mode = 2;
+    } else {
+      fprintf(stderr, "fuel_mode must be off, shared or split\n");
+      return 1;
+    }
+    params.fuel_push = GetFlag(FLAGS_fuel_push);
+    params.fuel_pull = GetFlag(FLAGS_fuel_pull);
+    params.fuel_stats = GetFlag(FLAGS_fuel_stats);
+    if ((params.fuel_mode != 0 || params.fuel_stats) &&
+        GetFlag(FLAGS_lang) != "bff_fuel") {
+      fprintf(stderr, "fuel_mode and fuel_stats need --lang bff_fuel\n");
+      return 1;
+    }
+    if (params.fuel_mode != 0) params.fuel_stats = true;
+  }
   params.save_to = GetFlag(FLAGS_checkpoint_dir);
   params.save_interval = GetFlag(FLAGS_save_interval);
   if (params.fixed_shuffle &&
@@ -334,7 +366,12 @@ int main(int argc, char **argv) {
     FILE *logfile = nullptr;
     if (log_to.has_value()) {
       logfile = CheckFopen(log_to->c_str(), "w");
-      if (params.eval_selfrep) {
+      if (params.fuel_stats) {
+        fprintf(logfile,
+                "epoch,brotli_size,soup_size,higher_entropy,push_copies,"
+                "pull_copies,push_wanting,pull_wanting,common_types,"
+                "top_share,push_only_types,pull_only_types,both_types\n");
+      } else if (params.eval_selfrep) {
         fprintf(logfile,
                 "epoch,brotli_size,soup_size,higher_entropy,number_selfreps\n");
       } else {
@@ -389,7 +426,15 @@ int main(int argc, char **argv) {
       }
 
       if (logfile) {
-        if (params.eval_selfrep) {
+        if (params.fuel_stats) {
+          fprintf(logfile, "%zu,%zu,%zu,%f,%zu,%zu,%zu,%zu,%zu,%f,%zu,%zu,%zu\n",
+                  state.epoch, state.brotli_size,
+                  state.soup.size() / kSingleTapeSize, state.higher_entropy,
+                  state.push_copies, state.pull_copies, state.push_wanting,
+                  state.pull_wanting, state.common_types, state.top_share,
+                  state.push_only_types, state.pull_only_types,
+                  state.both_types);
+        } else if (params.eval_selfrep) {
           fprintf(logfile, "%zu,%zu,%zu,%f,%d\n", state.epoch,
                   state.brotli_size, state.soup.size() / kSingleTapeSize,
                   state.higher_entropy, repl_count);

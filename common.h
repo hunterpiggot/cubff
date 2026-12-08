@@ -69,6 +69,15 @@ struct SimulationParams {
   bool zero_init = false;
   bool eval_selfrep = false;
   std::vector<std::vector<uint32_t>> allowed_interactions;
+  // Fuel lottery (only languages that define EvaluateFuel, e.g. bff_fuel).
+  // 0 = off, 1 = one shared fuel for both copy commands, 2 = one fuel each.
+  int fuel_mode = 0;
+  // Tickets per epoch, as a fraction of the number of pairs. In shared mode
+  // only fuel_push is used.
+  double fuel_push = 1.0;
+  double fuel_pull = 1.0;
+  // Log copy counts and program-type counts at every callback.
+  bool fuel_stats = false;
 };
 
 struct SimulationState {
@@ -88,6 +97,16 @@ struct SimulationState {
   std::array<std::pair<std::string, float>, 16> frequent_bytes;
   std::array<std::pair<std::string, float>, 16> uncommon_bytes;
   std::vector<size_t> replication_per_prog;
+  // Filled only when params.fuel_stats is set and the language has fuel.
+  size_t push_copies = 0;   // successful push copies since the last callback
+  size_t pull_copies = 0;   // successful pull copies since the last callback
+  size_t push_wanting = 0;  // pairs containing the push command, last epoch
+  size_t pull_wanting = 0;  // pairs containing the pull command, last epoch
+  size_t common_types = 0;  // distinct programs each making up >= 1% of soup
+  float top_share = 0;      // share of the soup held by the commonest program
+  size_t push_only_types = 0;
+  size_t pull_only_types = 0;
+  size_t both_types = 0;
 };
 
 struct LanguageInterface {

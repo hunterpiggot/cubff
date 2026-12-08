@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
-# Run experiments E002 to E005 one after another, 20 seeds each.
-# All use the paper's variant (bff_noheads) and differ from the E001 baseline
-# in exactly one setting, so each can be compared with E001 directly.
+# Run the named experiments one after another.
 #
-# Usage:   nohup experiments/run_queue.sh > ~/alife/runs/queue.out 2>&1 &
-#          experiments/run_queue.sh e003 e002      # only these, in this order
+# Usage:   nohup experiments/run_queue.sh e006control e006treatment \
+#              > ~/alife/runs/queue.out 2>&1 &
 #
 # Safe to stop and restart: finished seeds are skipped.
 # If another soup is already running on this machine, the queue waits for it.
@@ -12,7 +10,7 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 FIRST=${FIRST:-1}
 LAST=${LAST:-20}
-export LANG_NAME=bff_noheads
+export LANG_NAME=${LANG_NAME:-bff_noheads}
 
 while pgrep -f "run_seeds.sh" > /dev/null || pgrep -f "bin/main --lang" > /dev/null; do
   echo "another soup is running, waiting... ($(date '+%H:%M'))"
@@ -29,12 +27,29 @@ run() {
       PREFIX=e005_long_seed MAX_EPOCHS=64000 "$HERE/run_seeds.sh" "$FIRST" "$LAST" ;;
     e004) # larger soup: 2^19 programs instead of 2^17
       PREFIX=e004_n19_seed EXTRA_ARGS="--num 524288" "$HERE/run_seeds.sh" "$FIRST" "$LAST" ;;
-    *) echo "unknown experiment '$1' (use e002, e003, e004, e005)" >&2; exit 1 ;;
+    e006pilot) # E006 pilot: treatment settings, seeds 101-105, judged on takeover only
+      LANG_NAME=bff_fuel PREFIX=e006_pilot_seed \
+        EXTRA_ARGS="--fuel_mode split --fuel_push ${E006_SPLIT:-0.25} --fuel_pull ${E006_SPLIT:-0.25}" \
+        "$HERE/run_seeds.sh" 101 105 ;;
+    e006control) # E006 control: one shared fuel
+      LANG_NAME=bff_fuel PREFIX=e006_control_seed \
+        EXTRA_ARGS="--fuel_mode shared --fuel_push ${E006_SHARED:-0.5}" \
+        "$HERE/run_seeds.sh" "$FIRST" "$LAST" ;;
+    e006treatment) # E006 treatment: push fuel and pull fuel
+      LANG_NAME=bff_fuel PREFIX=e006_treatment_seed \
+        EXTRA_ARGS="--fuel_mode split --fuel_push ${E006_SPLIT:-0.25} --fuel_pull ${E006_SPLIT:-0.25}" \
+        "$HERE/run_seeds.sh" "$FIRST" "$LAST" ;;
+    *) echo "unknown experiment '$1' (use e002, e003, e004, e005, e006pilot, e006control, e006treatment)" >&2; exit 1 ;;
   esac
 }
 
-# Default order: shortest first, so results arrive early.
-for exp in "${@:-e003 e002 e005 e004}"; do
+if (( $# == 0 )); then
+  echo "usage: run_queue.sh EXPERIMENT [EXPERIMENT...]" >&2
+  echo "  e006pilot e006control e006treatment   (E006: two fuels)" >&2
+  echo "  e003 e002 e005 e004                   (parked settings-only runs)" >&2
+  exit 1
+fi
+for exp in "$@"; do
   for e in $exp; do
     echo "===== $e starting at $(date '+%Y-%m-%d %H:%M:%S') ====="
     run "$e"
