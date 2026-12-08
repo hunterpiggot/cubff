@@ -21,6 +21,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <cstdlib>
 #include <functional>
 #include <type_traits>
 #include <unordered_map>
@@ -135,6 +136,46 @@ inline __device__ __host__ uint64_t SplitMix64(uint64_t seed) {
   z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9;
   z = (z ^ (z >> 27)) * 0x94d049bb133111eb;
   return z ^ (z >> 31);
+}
+
+// Greedy grouping of a sample of program bodies into families of near-copies.
+// Returns the number of families holding at least 1% of the sample and writes
+// the share of the largest family to *top_share.
+constexpr size_t kFamilySample = 2048;
+constexpr size_t kFamilyMaxDiff = 16;
+inline size_t CountFamilies(const uint8_t *soup, size_t num_programs,
+                            size_t body_len, size_t max_diff,
+                            float *top_share) {
+  size_t sample = num_programs < kFamilySample ? num_programs : kFamilySample;
+  size_t stride = num_programs / sample;
+  std::vector<const uint8_t *> founders;
+  std::vector<size_t> sizes;
+  for (size_t i = 0; i < sample; i++) {
+    const uint8_t *prog = soup + i * stride * kSingleTapeSize;
+    bool placed = false;
+    for (size_t f = 0; f < founders.size() && !placed; f++) {
+      size_t diff = 0;
+      for (size_t b = 0; b < body_len && diff <= max_diff; b++) {
+        diff += prog[b] != founders[f][b];
+      }
+      if (diff <= max_diff) {
+        sizes[f]++;
+        placed = true;
+      }
+    }
+    if (!placed) {
+      founders.push_back(prog);
+      sizes.push_back(1);
+    }
+  }
+  size_t min_count = (sample + 99) / 100;
+  size_t families = 0, top = 0;
+  for (size_t n : sizes) {
+    if (n >= min_count) families++;
+    if (n > top) top = n;
+  }
+  *top_share = top * 1.0 / sample;
+  return families;
 }
 
 template <typename Language>
@@ -713,6 +754,23 @@ void Simulation<Language>::RunSimulation(
           if (count >= min_count) state.body_types++;
         }
         state.top_body_share = top_body * 1.0 / num_programs;
+        // Families: bodies that are near-copies of one another. Exact matches
+        // are too strict a ruler (copies in a soup differ in a few bytes), so
+        // a sample of programs is grouped greedily: a body joins the first
+        // family whose founder it differs from in at most kFamilyMaxDiff
+        // bytes, else it founds a new family.
+        state.body_families = CountFamilies(
+            state.soup.data(), num_programs, body_len, kFamilyMaxDiff,
+            &state.top_family_share);
+        if (getenv("CUBFF_FAMILY_DEBUG")) {
+          for (size_t d : {2, 4, 8, 12, 16, 24, 32, 40, 48}) {
+            float ts;
+            size_t f = CountFamilies(state.soup.data(), num_programs, body_len,
+                                     d, &ts);
+            fprintf(stderr, "epoch %zu maxdiff %zu families %zu top %.3f\n",
+                    state.epoch, d, f, ts);
+          }
+        }
         state.lock_types = state.key_types = 0;
         state.top_lock = state.top_key = 0;
         for (int v = 0; v < 256; v++) {

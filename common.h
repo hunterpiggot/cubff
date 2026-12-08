@@ -120,6 +120,8 @@ struct SimulationState {
   size_t key_types = 0;       // distinct key values each holding >= 1%
   int top_key = 0;            // commonest key value
   float top_key_share = 0;
+  size_t body_families = 0;    // families of near-copies each holding >= 1%
+  float top_family_share = 0;  // share held by the largest family
 };
 
 struct LanguageInterface {

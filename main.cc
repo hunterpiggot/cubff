@@ -378,7 +378,7 @@ int main(int argc, char **argv) {
         fprintf(logfile,
                 "epoch,brotli_size,soup_size,higher_entropy,body_types,"
                 "top_body_share,lock_types,top_lock,top_lock_share,key_types,"
-                "top_key,top_key_share\n");
+                "top_key,top_key_share,body_families,top_family_share\n");
       } else if (params.fuel_stats) {
         fprintf(logfile,
                 "epoch,brotli_size,soup_size,higher_entropy,push_copies,"
@@ -440,12 +440,13 @@ int main(int argc, char **argv) {
 
       if (logfile) {
         if (params.lock_stats) {
-          fprintf(logfile, "%zu,%zu,%zu,%f,%zu,%f,%zu,%d,%f,%zu,%d,%f\n",
+          fprintf(logfile, "%zu,%zu,%zu,%f,%zu,%f,%zu,%d,%f,%zu,%d,%f,%zu,%f\n",
                   state.epoch, state.brotli_size,
                   state.soup.size() / kSingleTapeSize, state.higher_entropy,
                   state.body_types, state.top_body_share, state.lock_types,
                   state.top_lock, state.top_lock_share, state.key_types,
-                  state.top_key, state.top_key_share);
+                  state.top_key, state.top_key_share, state.body_families,
+                  state.top_family_share);
         } else if (params.fuel_stats) {
           fprintf(logfile, "%zu,%zu,%zu,%f,%zu,%zu,%zu,%zu,%zu,%f,%zu,%zu,%zu\n",
                   state.epoch, state.brotli_size,
