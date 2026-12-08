@@ -1,0 +1,6 @@
+seed,transitioned,first_epoch_above_threshold,final_epoch,final_higher_entropy,max_higher_entropy,above_at_end,seconds
+101,no,,16001,0.300695,0.66367,below,437
+102,yes,9217,16001,4.069346,4.0998,above,954
+103,no,,16001,0.232950,0.328675,below,429
+104,no,,16001,0.321111,0.32877,below,427
+105,yes,7937,16001,3.580108,4.64901,above,841
