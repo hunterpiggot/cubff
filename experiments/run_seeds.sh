@@ -15,6 +15,12 @@
 #               (default: FIRST_SEED and LAST_SEED; queue.sh runs one seed at a
 #               time and sets these so the summary covers the whole experiment)
 #   BIN         simulator binary             (default: bin/main in this repo)
+#   CHECKPOINT_AT  save the soup every this many epochs into
+#               RUN_DIR/ckpt/PREFIX<seed>/ (must be a multiple of 64)
+#   LOAD_PREFIX, LOAD_EPOCH  continue from the soup that the run with prefix
+#               LOAD_PREFIX saved at LOAD_EPOCH for the same seed. If that
+#               run's entropy at LOAD_EPOCH was not above THRESHOLD the seed is
+#               not run: an empty PREFIX<seed>.csv.skip file marks it as done.
 #
 # A seed whose log already reaches MAX_EPOCHS is skipped, so the script can be
 # stopped and restarted. Each run writes to a .partial file first and is
@@ -30,6 +36,9 @@ LANG_NAME=${LANG_NAME:-bff}
 THRESHOLD=${THRESHOLD:-1.0}
 PREFIX=${PREFIX:-bff_seed}
 EXTRA_ARGS=${EXTRA_ARGS:-}
+CHECKPOINT_AT=${CHECKPOINT_AT:-}
+LOAD_PREFIX=${LOAD_PREFIX:-}
+LOAD_EPOCH=${LOAD_EPOCH:-}
 SUMMARY_FIRST=${SUMMARY_FIRST:-$FIRST}
 SUMMARY_LAST=${SUMMARY_LAST:-$LAST}
 
@@ -46,6 +55,7 @@ mkdir -p "$RUN_DIR"
 last_epoch() { tail -n 1 "$1" | cut -d, -f1; }
 
 is_complete() {
+  [[ -f "$1.skip" ]] && return 0
   [[ -f "$1" ]] || return 1
   local e
   e=$(last_epoch "$1")
@@ -65,10 +75,31 @@ for seed in $(seq "$FIRST" "$LAST"); do
     echo "[seed $seed] found a finished .partial log, kept it"
     continue
   fi
+  more_args=()
+  if [[ -n "$CHECKPOINT_AT" ]]; then
+    mkdir -p "$RUN_DIR/ckpt"
+    more_args+=(--checkpoint_dir "$RUN_DIR/ckpt/${PREFIX}${seed}" --save_interval "$CHECKPOINT_AT")
+  fi
+  if [[ -n "$LOAD_PREFIX" ]]; then
+    src_log="$RUN_DIR/${LOAD_PREFIX}${seed}.csv"
+    ckpt=$(printf '%s/ckpt/%s%s/%010d.dat' "$RUN_DIR" "$LOAD_PREFIX" "$seed" "$LOAD_EPOCH")
+    if [[ ! -f "$src_log" || ! -f "$ckpt" ]]; then
+      echo "[seed $seed] ERROR: no finished $LOAD_PREFIX run with a soup saved at epoch $LOAD_EPOCH" >&2
+      exit 1
+    fi
+    # Entropy in the log row written when the soup was saved (epoch + 1).
+    h=$(awk -F, -v e="$(( LOAD_EPOCH + 1 ))" '$1 == e { print $4 }' "$src_log")
+    if ! awk -v h="${h:-0}" -v thr="$THRESHOLD" 'BEGIN { exit !(h + 0 > thr) }'; then
+      : > "$log.skip"
+      echo "[seed $seed] no takeover at epoch $LOAD_EPOCH (entropy ${h:-missing}), not branched"
+      continue
+    fi
+    more_args+=(--load "$ckpt")
+  fi
   echo "[seed $seed] starting at $(date '+%Y-%m-%d %H:%M:%S')"
   start=$(date +%s)
   "$BIN" --lang "$LANG_NAME" --seed "$seed" --max_epochs "$MAX_EPOCHS" \
-    --disable_output --log "$log.partial" $EXTRA_ARGS
+    --disable_output --log "$log.partial" "${more_args[@]}" $EXTRA_ARGS
   mv "$log.partial" "$log"
   echo "$seed,$(( $(date +%s) - start ))" >> "$RUN_DIR/${PREFIX}_seconds.csv"
   echo "[seed $seed] finished in $(( $(date +%s) - start )) s"
@@ -83,6 +114,7 @@ persist_count=0
 for seed in $(seq "$SUMMARY_FIRST" "$SUMMARY_LAST"); do
   log="$RUN_DIR/${PREFIX}${seed}.csv"
   is_complete "$log" || continue
+  [[ -f "$log" ]] || continue
   secs=$(awk -F, -v s="$seed" '$1==s {v=$2} END {print v}' "$RUN_DIR/${PREFIX}_seconds.csv" 2>/dev/null || true)
   line=$(awk -F, -v thr="$THRESHOLD" -v seed="$seed" -v secs="${secs:-}" '
     NR > 1 {

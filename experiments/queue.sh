@@ -43,7 +43,8 @@ touch "$QFILE"
 now() { date '+%Y-%m-%d %H:%M:%S'; }
 locked() { ( flock 9; "$@" ) 9>"$LOCK"; }
 
-is_complete() {  # LOG_FILE: does it reach MAX_EPOCHS?
+is_complete() {  # LOG_FILE: does it reach MAX_EPOCHS (or is it marked skipped)?
+  [[ -f "$1.skip" ]] && return 0
   [[ -f "$1" ]] || return 1
   local e
   e=$(tail -n 1 "$1" | cut -d, -f1)
@@ -194,6 +195,7 @@ runner() {
     status=0
     bin=$REPO/bin/main
     [[ -s "$(pin_file "$exp")" ]] && bin=$(cat "$(pin_file "$exp")")
+    CHECKPOINT_AT=$CHECKPOINT_AT LOAD_PREFIX=$LOAD_PREFIX LOAD_EPOCH=$LOAD_EPOCH \
     BIN=$bin PREFIX=$PREFIX LANG_NAME=$LANG_NAME EXTRA_ARGS=$EXTRA_ARGS MAX_EPOCHS=$MAX_EPOCHS \
       SUMMARY_FIRST=$SEED_FIRST SUMMARY_LAST=$SEED_LAST \
       "$HERE/run_seeds.sh" "$seed" "$seed" || status=$?

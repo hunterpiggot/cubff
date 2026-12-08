@@ -12,11 +12,12 @@
 #
 # To add an experiment, add a case below and its name to EXP_NAMES.
 
-EXP_NAMES="e006pilot e006control e006treatment e007pilot e007pilot3 e007pilot4 e007control e007loose e007strict e007strict3 e003 e002 e005 e004"
+EXP_NAMES="e006pilot e006control e006treatment e007b_p1_pilot e007b_off_pilot e007b_loose_pilot e007b_strict_pilot e007b_p1 e007b_off e007b_loose e007b_strict e007pilot e007pilot3 e007pilot4 e007control e007loose e007strict e007strict3 e003 e002 e005 e004"
 
 exp_config() {
   PREFIX= LANG_NAME=bff_noheads EXTRA_ARGS= MAX_EPOCHS=16000
   SEED_FIRST=1 SEED_LAST=20 DESC=
+  CHECKPOINT_AT= LOAD_PREFIX= LOAD_EPOCH=
   case "$1" in
     e006pilot)
       DESC="E006 pilot: treatment settings, seeds 101-105, judged on takeover only"
@@ -30,6 +31,25 @@ exp_config() {
       DESC="E006 treatment: separate push fuel and pull fuel"
       LANG_NAME=bff_fuel PREFIX=e006_treatment_seed
       EXTRA_ARGS="--fuel_mode split --fuel_push ${E006_SPLIT:-0.25} --fuel_pull ${E006_SPLIT:-0.25}" ;;
+    # E007 revised: plain BFF to epoch 8,192 (soup saved), then each seed that
+    # has taken over continues in three arms. The *_pilot names run seeds 1-12
+    # of the same experiments (same log names), so the main names skip them.
+    e007b_p1|e007b_p1_pilot)
+      DESC="E007 revised, phase 1: plain BFF to epoch 8,192, soup saved"
+      LANG_NAME=bff_lock8 PREFIX=e007b_p1_seed EXTRA_ARGS="--lock_stats"
+      MAX_EPOCHS=8192 CHECKPOINT_AT=8192 SEED_LAST=${E007B_LAST:-40} ;;
+    e007b_off|e007b_off_pilot)
+      DESC="E007 revised, control: saved soup continued with the lock off"
+      LANG_NAME=bff_lock8 PREFIX=e007b_off_seed EXTRA_ARGS="--lock_stats"
+      LOAD_PREFIX=e007b_p1_seed LOAD_EPOCH=8192 SEED_LAST=${E007B_LAST:-40} ;;
+    e007b_loose|e007b_loose_pilot)
+      DESC="E007 revised, loose arm: saved soup continued with a 4-bit lock"
+      LANG_NAME=bff_lock4 PREFIX=e007b_loose_seed EXTRA_ARGS="--lock_stats"
+      LOAD_PREFIX=e007b_p1_seed LOAD_EPOCH=8192 SEED_LAST=${E007B_LAST:-40} ;;
+    e007b_strict|e007b_strict_pilot)
+      DESC="E007 revised, strict arm: saved soup continued with a 2-bit lock"
+      LANG_NAME=bff_lock2 PREFIX=e007b_strict_seed EXTRA_ARGS="--lock_stats"
+      LOAD_PREFIX=e007b_p1_seed LOAD_EPOCH=8192 SEED_LAST=${E007B_LAST:-40} ;;
     e007pilot)
       DESC="E007 pilot: strict lock, seeds 101-105, judged on takeover only"
       LANG_NAME=bff_lock${E007_STRICT:-2} PREFIX=e007_pilot_seed SEED_FIRST=101 SEED_LAST=105
@@ -70,6 +90,8 @@ exp_config() {
   esac
   # FIRST / LAST in the environment still override the seed range, as before.
   case "$1" in
+    e007b_*_pilot) SEED_LAST=12 ;;
+    e007b_*) ;;
     *pilot) ;;
     *) SEED_FIRST=${FIRST:-$SEED_FIRST} SEED_LAST=${LAST:-$SEED_LAST} ;;
   esac
