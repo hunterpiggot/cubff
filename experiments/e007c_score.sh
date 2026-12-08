@@ -7,7 +7,8 @@
 # Design: plain BFF runs to epoch 16,000 and the soup is saved; each seed with
 # entropy above 1.0 there continues to epoch 24,000 in three arms.
 #
-# A seed is "branched" when all three arm logs exist and are finished:
+# A seed is scored for an arm once the control log and that arm's log are
+# finished (an arm still running shows NA). The three logs per seed:
 #   e007c_off_seedN.csv (control), e007c_loose_seedN.csv, e007c_strict_seedN.csv
 # For each branched seed and arm:
 #   fam    body_families averaged over the log rows from epoch 20,033 to 24,001
@@ -34,13 +35,16 @@ for off in "$RUN_DIR"/e007c_off_seed[0-9]*.csv; do
   seed=$(basename "$off" .csv); seed=${seed#e007c_off_seed}
   loose="$RUN_DIR/e007c_loose_seed${seed}.csv"
   strict="$RUN_DIR/e007c_strict_seed${seed}.csv"
-  [[ -f "$loose" && -f "$strict" ]] || continue
-  a=$(arm_stats "$off"); b=$(arm_stats "$loose"); c=$(arm_stats "$strict")
-  [[ -n "$a" && -n "$b" && -n "$c" ]] || continue
+  a=$(arm_stats "$off"); b=""; c=""
+  [[ -f "$loose" ]] && b=$(arm_stats "$loose")
+  [[ -f "$strict" ]] && c=$(arm_stats "$strict")
+  [[ -n "$a" ]] || continue
+  [[ -n "$b" || -n "$c" ]] || continue
+  b=${b:-NA NA}; c=${c:-NA NA}
   hb=$(awk -F, '$1 == 16001 { print $4 }' "$RUN_DIR/e007c_p1_seed${seed}.csv" 2> /dev/null || true)
   echo "$seed ${hb:-NA} $a $b $c" | awk '{
-    rl = ($3 > 0) ? sprintf("%.3f", $5 / $3) : "NA"
-    rs = ($3 > 0) ? sprintf("%.3f", $7 / $3) : "NA"
+    rl = ($3 > 0 && $5 != "NA") ? sprintf("%.3f", $5 / $3) : "NA"
+    rs = ($3 > 0 && $7 != "NA") ? sprintf("%.3f", $7 / $3) : "NA"
     printf "%s,%s,%s,%s,%s,%s,%s,%s,%s,%s\n", $1, $2, $3, $5, $7, $4, $6, $8, rl, rs }'
 done | sort -t, -k1,1n >> "$OUT"
 
@@ -50,6 +54,7 @@ summarise() {  # NAME RATIO_COLUMN ENDH_COLUMN
   awk -F, -v name="$1" -v rc="$2" -v hc="$3" '
     function choose(n, k,   r, i) { r = 1; for (i = 1; i <= k; i++) r = r * (n - k + i) / i; return r }
     NR > 1 {
+      if ($hc == "NA") next
       total++
       if ($hc + 0 <= 1.0) lost++
       if ($rc == "NA") next
