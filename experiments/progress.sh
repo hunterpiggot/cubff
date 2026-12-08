@@ -5,8 +5,14 @@
 # Example: experiments/progress.sh bffnoheads_seed
 #          experiments/progress.sh e005_long_seed 64000
 set -euo pipefail
-PREFIX=${1:?usage: progress.sh PREFIX [MAX_EPOCHS]}
+NAME=${1:?usage: progress.sh PREFIX_OR_QUEUE_NAME [MAX_EPOCHS]}
+PREFIX=$NAME
 MAX_EPOCHS=${2:-16000}
+# A queue name (e.g. e007c_p1_pilot) also works: it is turned into its log
+# prefix and its number of epochs.
+# shellcheck source=experiments.sh
+source "$(cd "$(dirname "$0")" && pwd)/experiments.sh"
+if exp_config "$NAME"; then MAX_EPOCHS=${2:-$MAX_EPOCHS}; else PREFIX=$NAME; MAX_EPOCHS=${2:-16000}; fi
 RUN_DIR=${RUN_DIR:-$HOME/alife/runs}
 THRESHOLD=${THRESHOLD:-1.0}
 

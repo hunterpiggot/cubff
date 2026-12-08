@@ -5,6 +5,7 @@
 #   experiments/queue.sh pilot EXP...   add pilots AHEAD of every full experiment
 #                                       (behind any pilots already waiting)
 #   experiments/queue.sh list           what is running and what is waiting
+#   experiments/queue.sh status         list, plus per-seed progress of everything queued
 #   experiments/queue.sh remove EXP...  take experiments off the queue
 #   experiments/queue.sh start          start the runner in the background
 #   experiments/queue.sh stop           stop the runner after the current seed
@@ -223,6 +224,12 @@ case "$cmd" in
           check_names "$@"; do_pin "$@" ;;
   remove) locked do_remove "$@" ;;
   list)   do_list ;;
+  status) do_list
+          while read -r kind e; do
+            [[ -n "$e" ]] || continue
+            echo; echo "--- $e ---"
+            "$HERE/progress.sh" "$e" || true
+          done < "$QFILE" ;;
   start)
     if runner_alive; then echo "runner already running (pid $(cat "$PIDFILE"))"; exit 0; fi
     rm -f "$STOPFILE"
