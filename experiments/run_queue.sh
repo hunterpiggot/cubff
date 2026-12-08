@@ -14,7 +14,7 @@ FIRST=${FIRST:-1}
 LAST=${LAST:-20}
 export LANG_NAME=bff_noheads
 
-while pgrep -f "bin/main --lang" > /dev/null; do
+while pgrep -f "run_seeds.sh" > /dev/null || pgrep -f "bin/main --lang" > /dev/null; do
   echo "another soup is running, waiting... ($(date '+%H:%M'))"
   sleep 60
 done
