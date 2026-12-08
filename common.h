@@ -52,7 +52,17 @@ __device__ __host__
   return "\x1b[0;38:5:35;48:5:232m";
 }
 
-constexpr int kSingleTapeSize = 64;
+// Program length in bytes. Build with TAPE_SIZE=N (make) to change it; the
+// default build is 64, as in stock CuBFF. Heads and the program counter wrap
+// with a bit mask (2 * size - 1), so only powers of two work, and the
+// fingerprint and family code is written for at most 128.
+#ifndef CUBFF_TAPE_SIZE
+#define CUBFF_TAPE_SIZE 64
+#endif
+constexpr int kSingleTapeSize = CUBFF_TAPE_SIZE;
+static_assert(kSingleTapeSize >= 8 && kSingleTapeSize <= 128 &&
+                  (kSingleTapeSize & (kSingleTapeSize - 1)) == 0,
+              "TAPE_SIZE must be a power of two from 8 to 128");
 constexpr int kSelfrepThreshold = 5;
 
 struct SimulationParams {
@@ -82,6 +92,9 @@ struct SimulationParams {
   // A program's body is its first kSingleTapeSize - 2 bytes; byte 62 is read
   // as its key and byte 63 as its lock.
   bool lock_stats = false;
+  // Log running-code families and byte-ruler families at every callback
+  // (BFF languages only; E008 room test).
+  bool room_stats = false;
 };
 
 struct SimulationState {
@@ -122,6 +135,16 @@ struct SimulationState {
   float top_key_share = 0;
   size_t body_families = 0;    // families of near-copies each holding >= 1%
   float top_family_share = 0;  // share held by the largest family
+  // Filled only when params.room_stats is set. All counts are over a sample
+  // of kFamilySample programs; a family must hold >= 1% of the sample.
+  size_t run_families = 0;     // groups with identical running code
+  float top_run_share = 0;     // share held by the largest of them
+  float empty_run_share = 0;   // share in which no command ran (that group
+                               // is one of run_families if it holds >= 1%)
+  size_t ruler_families = 0;   // near-copies, ruler = 25% of program length
+  float top_ruler_share = 0;
+  size_t fixed16_families = 0; // near-copies, fixed 16-byte ruler
+  float top_fixed16_share = 0;
 };
 
 struct LanguageInterface {

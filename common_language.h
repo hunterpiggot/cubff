@@ -178,6 +178,81 @@ inline size_t CountFamilies(const uint8_t *soup, size_t num_programs,
   return families;
 }
 
+// Running-code fingerprint (E008 room test). A program is run once, with no
+// mutation, against a blank (all-zero) partner, using the soup's step budget.
+// Its fingerprint records which of its own bytes ran as commands (no-op and
+// zero bytes do not count as running) and the value each had when it first
+// ran. fp has 2 * kSingleTapeSize bytes: a 0/1 mask, then the values (0 where
+// the mask is 0). Two programs are in the same running-code family when
+// their fingerprints are identical.
+constexpr size_t kFingerprintSteps = 8 * 1024;  // same as MutateAndRunPrograms
+
+template <typename Language, typename = void>
+struct HasStepper : std::false_type {};
+template <typename Language>
+struct HasStepper<Language, std::void_t<decltype(&Language::EvaluateOne),
+                                        decltype(&Language::InitialState)>>
+    : std::true_type {};
+
+template <typename Language>
+__device__ void FingerprintOne(const uint8_t *prog, uint8_t *fp) {
+  for (size_t i = 0; i < 2 * kSingleTapeSize; i++) fp[i] = 0;
+  if constexpr (HasStepper<Language>::value) {
+    uint8_t tape[2 * kSingleTapeSize] = {};
+    for (size_t i = 0; i < kSingleTapeSize; i++) tape[i] = prog[i];
+    int pos = 0, head0 = 0, head1 = 0;
+    Language::InitialState(tape, head0, head1, pos);
+    for (size_t i = 0; i < kFingerprintSteps; i++) {
+      head0 = head0 & (2 * kSingleTapeSize - 1);
+      head1 = head1 & (2 * kSingleTapeSize - 1);
+      const int here = pos;
+      const uint8_t byte = tape[pos];
+      const bool ran = Language::EvaluateOne(tape, head0, head1, pos);
+      if (ran && here < kSingleTapeSize && !fp[here]) {
+        fp[here] = 1;
+        fp[kSingleTapeSize + here] = byte;
+      }
+      if (pos < 0) break;
+      pos++;
+      if (pos >= 2 * kSingleTapeSize) break;
+    }
+  }
+}
+
+// Fingerprints `sample` programs, taking every `stride`-th program of the
+// soup (the same sample CountFamilies uses).
+template <typename Language>
+__global__ void RunFingerprints(const uint8_t *programs, size_t sample,
+                                size_t stride, uint8_t *out) {
+  size_t index = GetIndex();
+  if (index >= sample) return;
+  FingerprintOne<Language>(programs + index * stride * kSingleTapeSize,
+                           out + index * 2 * kSingleTapeSize);
+}
+
+// Number of distinct fingerprints holding at least 1% of the sample; writes
+// the share of the commonest to *top_share.
+inline size_t CountRunFamilies(const uint8_t *fps, size_t sample,
+                               float *top_share, float *empty_share) {
+  std::unordered_map<std::string, size_t> counts;
+  for (size_t i = 0; i < sample; i++) {
+    counts[std::string((const char *)fps + i * 2 * kSingleTapeSize,
+                       2 * kSingleTapeSize)]++;
+  }
+  size_t min_count = (sample + 99) / 100;
+  size_t families = 0, top = 0;
+  for (const auto &[fp, n] : counts) {
+    if (n >= min_count) families++;
+    if (n > top) top = n;
+  }
+  *top_share = sample ? top * 1.0 / sample : 0;
+  // Programs in which no command ran at all (all-zero fingerprint).
+  auto empty = counts.find(std::string(2 * kSingleTapeSize, '\0'));
+  *empty_share =
+      sample && empty != counts.end() ? empty->second * 1.0 / sample : 0;
+  return families;
+}
+
 template <typename Language>
 __global__ void InitPrograms(size_t seed, size_t num_programs,
                              uint8_t *programs, bool zero_init) {
@@ -781,6 +856,28 @@ void Simulation<Language>::RunSimulation(
         }
         state.top_lock_share = lock_counts[state.top_lock] * 1.0 / num_programs;
         state.top_key_share = key_counts[state.top_key] * 1.0 / num_programs;
+      }
+
+      if (params.room_stats) {
+        size_t sample =
+            num_programs < kFamilySample ? num_programs : kFamilySample;
+        size_t stride = num_programs / sample;
+        DeviceMemory<uint8_t> fps(sample * 2 * kSingleTapeSize);
+        RUN((sample + kNumThreads - 1) / kNumThreads, kNumThreads,
+            RunFingerprints<Language>, programs.Get(), sample, stride,
+            fps.Get());
+        Synchronize();
+        std::vector<uint8_t> host_fps(sample * 2 * kSingleTapeSize);
+        fps.Read(host_fps.data(), host_fps.size());
+        state.run_families =
+            CountRunFamilies(host_fps.data(), sample, &state.top_run_share,
+                             &state.empty_run_share);
+        state.ruler_families =
+            CountFamilies(state.soup.data(), num_programs, kSingleTapeSize,
+                          kSingleTapeSize / 4, &state.top_ruler_share);
+        state.fixed16_families =
+            CountFamilies(state.soup.data(), num_programs, kSingleTapeSize,
+                          kFamilyMaxDiff, &state.top_fixed16_share);
       }
 
       for (size_t i = 0; i < state.frequent_bytes.size(); i++) {

@@ -76,15 +76,18 @@ runner_alive() { [[ -f "$PIDFILE" ]] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null;
 REPO=$(cd "$HERE/.." && pwd)
 pin_file() { echo "$QDIR/bin/$1.path"; }
 
-do_pin() {  # EXP...: copy bin/main, check it can run each experiment, record it
-  local src=${BIN:-$REPO/bin/main} sum dst e probe
-  [[ -x "$src" ]] || { echo "error: $src not found. Build first." >&2; exit 1; }
+do_pin() {  # EXP...: copy the experiment's binary, check it can run it, record it
+  local src sum dst e probe
   mkdir -p "$QDIR/bin"
-  sum=$(sha256sum "$src" | cut -c1-12)
-  dst="$QDIR/bin/main-$sum"
-  [[ -x "$dst" ]] || { cp "$src" "$dst.tmp"; chmod +x "$dst.tmp"; mv "$dst.tmp" "$dst"; }
   for e in "$@"; do
     exp_config "$e"
+    # BIN_NAME comes from experiments.sh (default main; e.g. main_t128 for a
+    # 128-byte build). BIN in the environment still overrides it.
+    src=${BIN:-$REPO/bin/${BIN_NAME:-main}}
+    [[ -x "$src" ]] || { echo "error: $src not found. Build first." >&2; exit 1; }
+    sum=$(sha256sum "$src" | cut -c1-12)
+    dst="$QDIR/bin/$(basename "$src")-$sum"
+    [[ -x "$dst" ]] || { cp "$src" "$dst.tmp"; chmod +x "$dst.tmp"; mv "$dst.tmp" "$dst"; }
     probe=$(mktemp)
     # shellcheck disable=SC2086
     if ! "$dst" --lang "$LANG_NAME" --seed 1 --num 4096 --max_epochs 1 \

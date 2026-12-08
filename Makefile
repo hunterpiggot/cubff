@@ -9,7 +9,21 @@ endif
 
 PYTHON := 0
 
-COMMON_FLAGS := -g -std=c++17 -O3 \
+# Program length in bytes (E008 room test). 64 is stock CuBFF and builds
+# exactly as before, into build/ and bin/main. Any other power of two up to
+# 128 builds into build/tN/ and bin/main_tN, so the lengths never mix.
+TAPE_SIZE := 64
+ifeq (${TAPE_SIZE}, 64)
+BUILD := build
+MAIN := bin/main
+TAPE_FLAGS :=
+else
+BUILD := build/t${TAPE_SIZE}
+MAIN := bin/main_t${TAPE_SIZE}
+TAPE_FLAGS := -DCUBFF_TAPE_SIZE=${TAPE_SIZE}
+endif
+
+COMMON_FLAGS := -g -std=c++17 -O3 ${TAPE_FLAGS} \
 								$(shell pkg-config --cflags libbrotlienc libbrotlicommon) \
 								${EXTRA_LDFLAGS}
 
@@ -37,24 +51,24 @@ else
 	COMPILER := ${CXX}
 endif
 
-LANGS=$(patsubst %.cu,build/%.o,$(wildcard *.cu))
+LANGS=$(patsubst %.cu,${BUILD}/%.o,$(wildcard *.cu))
 
 PYEXT=$(shell python3-config --extension-suffix)
 
 ifeq (${PYTHON}, 0)
 .PHONY:
-all: bin/main
+all: ${MAIN}
 else
-all: bin/main bin/cubff${PYEXT}
+all: ${MAIN} bin/cubff${PYEXT}
 endif
 
-bin/main: build/main.o build/common.o ${LANGS}
+${MAIN}: ${BUILD}/main.o ${BUILD}/common.o ${LANGS}
 	${COMPILER} $^ ${FLAGS} ${LINK_FLAGS} -o $@
 
-build/%.o: %.cc common.h common_language.h
+${BUILD}/%.o: %.cc common.h common_language.h | ${BUILD}
 	${COMPILER} -c ${COMPILE_FLAGS} $< -o $@
 
-build/%.o: %.cu common.h common_language.h forth.inc.h bff.inc.h bff_lock.inc.h
+${BUILD}/%.o: %.cu common.h common_language.h forth.inc.h bff.inc.h bff_lock.inc.h | ${BUILD}
 	${COMPILER} -c ${COMPILE_FLAGS} $< -o $@
 
 build/cubff_py.o: cubff_py.cc common.h
@@ -63,6 +77,9 @@ build/cubff_py.o: cubff_py.cc common.h
 bin/cubff${PYEXT}: build/cubff_py.o build/common.o ${LANGS}
 	${COMPILER} -shared $^ ${FLAGS} ${LINK_FLAGS} -o $@
 
+${BUILD}:
+	mkdir -p $@
+
 .PHONY:
 clean:
-	rm -rf bin/main bin/cubff* build/*
+	rm -rf bin/main bin/main_t* bin/cubff* build/*

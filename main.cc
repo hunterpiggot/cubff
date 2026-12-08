@@ -221,6 +221,9 @@ FLAG(double, fuel_pull, 1.0,
 FLAG(bool, lock_stats, false,
      "log body-type, key and lock statistics (any language; byte 62 is read "
      "as the key and byte 63 as the lock)");
+FLAG(bool, room_stats, false,
+     "log running-code families (executed-bytes fingerprint) and byte-ruler "
+     "families, for the E008 room test (BFF languages)");
 FLAG(bool, fuel_stats, false,
      "log copy counts and program-type counts (bff_fuel only)");
 FLAG(std::optional<size_t>, stopping_selfrep_count, std::nullopt,
@@ -265,6 +268,12 @@ int main(int argc, char **argv) {
     params.lock_stats = GetFlag(FLAGS_lock_stats);
     if (params.lock_stats && params.fuel_stats) {
       fprintf(stderr, "lock_stats and fuel_stats cannot be combined\n");
+      return 1;
+    }
+    params.room_stats = GetFlag(FLAGS_room_stats);
+    if (params.room_stats && (params.lock_stats || params.fuel_stats)) {
+      fprintf(stderr, "room_stats cannot be combined with lock_stats or "
+                      "fuel_stats\n");
       return 1;
     }
   }
@@ -315,7 +324,10 @@ int main(int argc, char **argv) {
       }
     }
   }
-  static_assert(kSingleTapeSize == 64, "fix drawing if tapes are not 64 bytes");
+  if (!draw_to_2d.empty() && kSingleTapeSize != 64) {
+    fprintf(stderr, "draw_to_2d needs 64-byte programs\n");
+    return 1;
+  }
   std::vector<uint8_t> draw_buf_2d(params.num_programs * 3 * kSingleTapeSize);
 
   if (!interaction_pattern.empty()) {
@@ -374,7 +386,12 @@ int main(int argc, char **argv) {
     FILE *logfile = nullptr;
     if (log_to.has_value()) {
       logfile = CheckFopen(log_to->c_str(), "w");
-      if (params.lock_stats) {
+      if (params.room_stats) {
+        fprintf(logfile,
+                "epoch,brotli_size,soup_size,higher_entropy,run_families,"
+                "top_run_share,empty_run_share,ruler_families,top_ruler_share,"
+                "fixed16_families,top_fixed16_share\n");
+      } else if (params.lock_stats) {
         fprintf(logfile,
                 "epoch,brotli_size,soup_size,higher_entropy,body_types,"
                 "top_body_share,lock_types,top_lock,top_lock_share,key_types,"
@@ -439,7 +456,15 @@ int main(int argc, char **argv) {
       }
 
       if (logfile) {
-        if (params.lock_stats) {
+        if (params.room_stats) {
+          fprintf(logfile, "%zu,%zu,%zu,%f,%zu,%f,%f,%zu,%f,%zu,%f\n",
+                  state.epoch, state.brotli_size,
+                  state.soup.size() / kSingleTapeSize, state.higher_entropy,
+                  state.run_families, state.top_run_share,
+                  state.empty_run_share,
+                  state.ruler_families, state.top_ruler_share,
+                  state.fixed16_families, state.top_fixed16_share);
+        } else if (params.lock_stats) {
           fprintf(logfile, "%zu,%zu,%zu,%f,%zu,%f,%zu,%d,%f,%zu,%d,%f,%zu,%f\n",
                   state.epoch, state.brotli_size,
                   state.soup.size() / kSingleTapeSize, state.higher_entropy,
@@ -499,8 +524,6 @@ int main(int argc, char **argv) {
       }
 
       if (!draw_to_2d.empty()) {
-        static_assert(kSingleTapeSize == 64,
-                      "fix drawing if tapes are not 64 bytes");
         size_t xs = grid_width_2d * 8;
         for (size_t i = 0; i < params.num_programs; i++) {
           size_t x = i % grid_width_2d;

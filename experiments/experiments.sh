@@ -8,17 +8,32 @@
 #   SEED_FIRST  first seed
 #   SEED_LAST   last seed
 #   DESC        one line: what it tests
+#   BIN_NAME    simulator in bin/ to pin (default main; main_t32 / main_t128
+#               are the 32- and 128-byte builds: make TAPE_SIZE=32 etc.)
 # and returns 1 for an unknown name.
 #
 # To add an experiment, add a case below and its name to EXP_NAMES.
 
-EXP_NAMES="e006pilot e006control e006treatment e007b_p1_pilot e007b_off_pilot e007b_loose_pilot e007b_strict_pilot e007b_p1 e007b_off e007b_loose e007b_strict e007pilot e007pilot3 e007pilot4 e007control e007loose e007strict e007strict3 e003 e002 e005 e004"
+EXP_NAMES="e008_32 e008_64 e008_128 e006pilot e006control e006treatment e007b_p1_pilot e007b_off_pilot e007b_loose_pilot e007b_strict_pilot e007b_p1 e007b_off e007b_loose e007b_strict e007pilot e007pilot3 e007pilot4 e007control e007loose e007strict e007strict3 e003 e002 e005 e004"
 
 exp_config() {
   PREFIX= LANG_NAME=bff_noheads EXTRA_ARGS= MAX_EPOCHS=16000
   SEED_FIRST=1 SEED_LAST=20 DESC=
-  CHECKPOINT_AT= LOAD_PREFIX= LOAD_EPOCH= SEEDS=
+  CHECKPOINT_AT= LOAD_PREFIX= LOAD_EPOCH= SEEDS= BIN_NAME=main
   case "$1" in
+    # E008 room test: plain BFF with 32-, 64- and 128-byte programs, 24,000
+    # epochs, running-code and byte-ruler families logged every 64 epochs.
+    # Seeds 1-20; top-up seeds 21-30 only if an arm has < 6 counted seeds
+    # (run with FIRST=21 LAST=30). 32 and 128 need their own builds.
+    e008_32)
+      DESC="E008 room test, 32-byte programs (bin/main_t32)"
+      PREFIX=e008_32_seed EXTRA_ARGS="--room_stats" MAX_EPOCHS=24000 BIN_NAME=main_t32 ;;
+    e008_64)
+      DESC="E008 room test, 64-byte programs (control, stock length)"
+      PREFIX=e008_64_seed EXTRA_ARGS="--room_stats" MAX_EPOCHS=24000 ;;
+    e008_128)
+      DESC="E008 room test, 128-byte programs (bin/main_t128)"
+      PREFIX=e008_128_seed EXTRA_ARGS="--room_stats" MAX_EPOCHS=24000 BIN_NAME=main_t128 ;;
     e006pilot)
       DESC="E006 pilot: treatment settings, seeds 101-105, judged on takeover only"
       LANG_NAME=bff_fuel PREFIX=e006_pilot_seed SEED_FIRST=101 SEED_LAST=105
