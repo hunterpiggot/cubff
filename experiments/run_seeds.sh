@@ -10,6 +10,7 @@
 #   LANG_NAME   CuBFF --lang value            (default: bff)
 #   THRESHOLD   higher_entropy value that counts as a transition (default: 1.0)
 #   PREFIX      log file prefix               (default: bff_seed)
+#   EXTRA_ARGS  extra CuBFF flags, e.g. "--mutation_prob 0" or "--num 32768"
 #
 # A seed whose log already reaches MAX_EPOCHS is skipped, so the script can be
 # stopped and restarted. Each run writes to a .partial file first and is
@@ -24,6 +25,7 @@ MAX_EPOCHS=${MAX_EPOCHS:-16000}
 LANG_NAME=${LANG_NAME:-bff}
 THRESHOLD=${THRESHOLD:-1.0}
 PREFIX=${PREFIX:-bff_seed}
+EXTRA_ARGS=${EXTRA_ARGS:-}
 
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 BIN="$HERE/bin/main"
@@ -53,7 +55,7 @@ for seed in $(seq "$FIRST" "$LAST"); do
   echo "[seed $seed] starting at $(date '+%Y-%m-%d %H:%M:%S')"
   start=$(date +%s)
   "$BIN" --lang "$LANG_NAME" --seed "$seed" --max_epochs "$MAX_EPOCHS" \
-    --disable_output --log "$log.partial"
+    --disable_output --log "$log.partial" $EXTRA_ARGS
   mv "$log.partial" "$log"
   echo "$seed,$(( $(date +%s) - start ))" >> "$RUN_DIR/${PREFIX}_seconds.csv"
   echo "[seed $seed] finished in $(( $(date +%s) - start )) s"
@@ -61,9 +63,10 @@ done
 
 # Summarise every finished seed in the range.
 commit=$(git -C "$HERE" rev-parse --short HEAD 2>/dev/null || echo unknown)
-echo "seed,transitioned,first_epoch_above_threshold,final_epoch,final_higher_entropy,max_higher_entropy,seconds" > "$SUMMARY"
+echo "seed,transitioned,first_epoch_above_threshold,final_epoch,final_higher_entropy,max_higher_entropy,above_at_end,seconds" > "$SUMMARY"
 done_count=0
 trans_count=0
+persist_count=0
 for seed in $(seq "$FIRST" "$LAST"); do
   log="$RUN_DIR/${PREFIX}${seed}.csv"
   is_complete "$log" || continue
@@ -74,14 +77,15 @@ for seed in $(seq "$FIRST" "$LAST"); do
       if (max == "" || $4 + 0 > max) max = $4 + 0
       fe = $1; fh = $4
     }
-    END { printf "%s,%s,%s,%s,%s,%s,%s\n", seed, (first == "" ? "no" : "yes"), first, fe, fh, max, secs }' "$log")
+    END { printf "%s,%s,%s,%s,%s,%s,%s,%s\n", seed, (first == "" ? "no" : "yes"), first, fe, fh, max, (fh + 0 > thr ? "above" : "below"), secs }' "$log")
   echo "$line" >> "$SUMMARY"
   done_count=$(( done_count + 1 ))
   [[ "$line" == *,yes,* ]] && trans_count=$(( trans_count + 1 ))
+  [[ "$line" == *,above,* ]] && persist_count=$(( persist_count + 1 ))
 done
 
 echo
 echo "Summary written to $SUMMARY"
-echo "CuBFF commit: $commit   lang: $LANG_NAME   epochs: $MAX_EPOCHS   threshold: higher_entropy > $THRESHOLD"
-echo "Seeds finished: $done_count   transitioned: $trans_count"
+echo "CuBFF commit: $commit   lang: $LANG_NAME   epochs: $MAX_EPOCHS   threshold: higher_entropy > $THRESHOLD   extra args: ${EXTRA_ARGS:-none}"
+echo "Seeds finished: $done_count   transitioned (ever above threshold): $trans_count   still above at the end: $persist_count"
 column -s, -t "$SUMMARY" 2>/dev/null || cat "$SUMMARY"
