@@ -24,7 +24,7 @@ set -euo pipefail
 EXP=$1 BRANCH=$2; shift 2
 RUN_DIR=${RUN_DIR:-$HOME/alife/runs}
 MAX_BYTES=$((5 * 1024 * 1024))
-REPO=$(cd "$(dirname "$0")/.." && pwd)
+REPO=${REPO:-$(cd "$(dirname "$0")/.." && pwd)}
 
 shopt -s nullglob
 files=()
