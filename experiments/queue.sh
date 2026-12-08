@@ -51,16 +51,20 @@ is_complete() {  # LOG_FILE: does it reach MAX_EPOCHS (or is it marked skipped)?
   [[ "$e" =~ ^[0-9]+$ ]] && (( e >= MAX_EPOCHS ))
 }
 
+seed_list() {  # the experiment's seeds: SEEDS if set, else SEED_FIRST..SEED_LAST
+  if [[ -n "${SEEDS:-}" ]]; then echo $SEEDS; else seq "$SEED_FIRST" "$SEED_LAST"; fi
+}
+
 next_seed() {  # first unfinished seed of the experiment set by exp_config
   local s
-  for s in $(seq "$SEED_FIRST" "$SEED_LAST"); do
+  for s in $(seed_list); do
     is_complete "$RUN_DIR/${PREFIX}${s}.csv" || { echo "$s"; return; }
   done
 }
 
 seeds_done() {
   local s n=0
-  for s in $(seq "$SEED_FIRST" "$SEED_LAST"); do
+  for s in $(seed_list); do
     is_complete "$RUN_DIR/${PREFIX}${s}.csv" && n=$(( n + 1 ))
   done
   echo "$n"
@@ -151,7 +155,7 @@ do_list() {
   while read -r kind e; do
     exp_config "$e" || { printf '  %d. %-6s %-15s unknown name\n' "$n" "$kind" "$e"; n=$(( n + 1 )); continue; }
     printf '  %d. %-6s %-15s %2s/%-2s seeds done   %s\n' "$n" "$kind" "$e" \
-      "$(seeds_done)" "$(( SEED_LAST - SEED_FIRST + 1 ))" "$DESC"
+      "$(seeds_done)" "$(seed_list | wc -w)" "$DESC"
     n=$(( n + 1 ))
   done < "$QFILE"
   return 0
@@ -190,7 +194,7 @@ runner() {
       echo "$(now) finished $kind $exp" >> "$QDIR/history.txt"
       locked do_remove "$exp"; continue
     fi
-    echo "$kind $exp, seed $seed of $SEED_FIRST-$SEED_LAST (started $(now))" > "$CURRENT"
+    echo "$kind $exp, seed $seed (started $(now))" > "$CURRENT"
     echo "----- $kind $exp seed $seed ($DESC) -----"
     status=0
     bin=$REPO/bin/main

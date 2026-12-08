@@ -2,12 +2,15 @@
 # Score the revised E007 (lock switched on after takeover) against its
 # pre-registered rule.
 #
-# Usage: experiments/e007b_score.sh
+# Usage: experiments/e007c_score.sh
+#
+# Design: plain BFF runs to epoch 16,000 and the soup is saved; each seed with
+# entropy above 1.0 there continues to epoch 24,000 in three arms.
 #
 # A seed is "branched" when all three arm logs exist and are finished:
-#   e007b_off_seedN.csv (control), e007b_loose_seedN.csv, e007b_strict_seedN.csv
+#   e007c_off_seedN.csv (control), e007c_loose_seedN.csv, e007c_strict_seedN.csv
 # For each branched seed and arm:
-#   fam    body_families averaged over the log rows from epoch 12,033 to 16,001
+#   fam    body_families averaged over the log rows from epoch 20,033 to 24,001
 #   end_H  higher_entropy in the last row
 # Then, for strict vs control (the verdict) and loose vs control (secondary):
 #   ratio = fam(arm) / fam(control), per seed
@@ -18,23 +21,23 @@
 # arm ended below 1.0 in more than half of the seeds; inconclusive otherwise.
 set -euo pipefail
 RUN_DIR=${RUN_DIR:-$HOME/alife/runs}
-OUT="$RUN_DIR/e007b_scores.csv"
+OUT="$RUN_DIR/e007c_scores.csv"
 echo "seed,entropy_at_branch,fam_off,fam_loose,fam_strict,endH_off,endH_loose,endH_strict,ratio_loose,ratio_strict" > "$OUT"
 
 arm_stats() {  # LOG -> "fam endH" or nothing if unfinished
-  awk -F, 'NR > 1 { if ($1 > 12001 && $1 <= 16001) { n++; f += $13 } e = $1; h = $4 }
-           END { if (e >= 16001 && n) printf "%.4f %s", f / n, h }' "$1"
+  awk -F, 'NR > 1 { if ($1 > 20001 && $1 <= 24001) { n++; f += $13 } e = $1; h = $4 }
+           END { if (e >= 24001 && n) printf "%.4f %s", f / n, h }' "$1"
 }
 
 shopt -s nullglob
-for off in "$RUN_DIR"/e007b_off_seed[0-9]*.csv; do
-  seed=$(basename "$off" .csv); seed=${seed#e007b_off_seed}
-  loose="$RUN_DIR/e007b_loose_seed${seed}.csv"
-  strict="$RUN_DIR/e007b_strict_seed${seed}.csv"
+for off in "$RUN_DIR"/e007c_off_seed[0-9]*.csv; do
+  seed=$(basename "$off" .csv); seed=${seed#e007c_off_seed}
+  loose="$RUN_DIR/e007c_loose_seed${seed}.csv"
+  strict="$RUN_DIR/e007c_strict_seed${seed}.csv"
   [[ -f "$loose" && -f "$strict" ]] || continue
   a=$(arm_stats "$off"); b=$(arm_stats "$loose"); c=$(arm_stats "$strict")
   [[ -n "$a" && -n "$b" && -n "$c" ]] || continue
-  hb=$(awk -F, '$1 == 8193 { print $4 }' "$RUN_DIR/e007b_p1_seed${seed}.csv" 2> /dev/null || true)
+  hb=$(awk -F, '$1 == 16001 { print $4 }' "$RUN_DIR/e007c_p1_seed${seed}.csv" 2> /dev/null || true)
   echo "$seed ${hb:-NA} $a $b $c" | awk '{
     rl = ($3 > 0) ? sprintf("%.3f", $5 / $3) : "NA"
     rs = ($3 > 0) ? sprintf("%.3f", $7 / $3) : "NA"

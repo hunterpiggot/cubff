@@ -17,7 +17,7 @@ EXP_NAMES="e006pilot e006control e006treatment e007b_p1_pilot e007b_off_pilot e0
 exp_config() {
   PREFIX= LANG_NAME=bff_noheads EXTRA_ARGS= MAX_EPOCHS=16000
   SEED_FIRST=1 SEED_LAST=20 DESC=
-  CHECKPOINT_AT= LOAD_PREFIX= LOAD_EPOCH=
+  CHECKPOINT_AT= LOAD_PREFIX= LOAD_EPOCH= SEEDS=
   case "$1" in
     e006pilot)
       DESC="E006 pilot: treatment settings, seeds 101-105, judged on takeover only"
@@ -31,6 +31,28 @@ exp_config() {
       DESC="E006 treatment: separate push fuel and pull fuel"
       LANG_NAME=bff_fuel PREFIX=e006_treatment_seed
       EXTRA_ARGS="--fuel_mode split --fuel_push ${E006_SPLIT:-0.25} --fuel_pull ${E006_SPLIT:-0.25}" ;;
+    # E007 revised, second attempt: plain BFF to epoch 16,000 (soup saved), then
+    # each seed with a takeover at that point continues to epoch 24,000 in three
+    # arms. Seeds 2 7 10 11 12 15 are the E001 seeds known to be above 1.0 at
+    # epoch 16,000 (plain BFF is deterministic); the *_pilot names run only
+    # those, the main names add seeds 21-40. Same log names for both.
+    e007c_p1|e007c_p1_pilot)
+      DESC="E007 revised, phase 1: plain BFF to epoch 16,000, soup saved"
+      LANG_NAME=bff_lock8 PREFIX=e007c_p1_seed EXTRA_ARGS="--lock_stats"
+      MAX_EPOCHS=16000 CHECKPOINT_AT=16000 ;;
+    e007c_off|e007c_off_pilot)
+      DESC="E007 revised, control: saved soup continued to 24,000 with the lock off"
+      LANG_NAME=bff_lock8 PREFIX=e007c_off_seed EXTRA_ARGS="--lock_stats"
+      MAX_EPOCHS=24000 LOAD_PREFIX=e007c_p1_seed LOAD_EPOCH=16000 ;;
+    e007c_loose|e007c_loose_pilot)
+      DESC="E007 revised, loose arm: saved soup continued to 24,000 with a 4-bit lock"
+      LANG_NAME=bff_lock4 PREFIX=e007c_loose_seed EXTRA_ARGS="--lock_stats"
+      MAX_EPOCHS=24000 LOAD_PREFIX=e007c_p1_seed LOAD_EPOCH=16000 ;;
+    e007c_strict|e007c_strict_pilot)
+      DESC="E007 revised, strict arm: saved soup continued to 24,000 with a 2-bit lock"
+      LANG_NAME=bff_lock2 PREFIX=e007c_strict_seed EXTRA_ARGS="--lock_stats"
+      MAX_EPOCHS=24000 LOAD_PREFIX=e007c_p1_seed LOAD_EPOCH=16000 ;;
+    # E007 revised, first attempt (switch at 8,192: no seed qualified).
     # E007 revised: plain BFF to epoch 8,192 (soup saved), then each seed that
     # has taken over continues in three arms. The *_pilot names run seeds 1-12
     # of the same experiments (same log names), so the main names skip them.
@@ -90,6 +112,8 @@ exp_config() {
   esac
   # FIRST / LAST in the environment still override the seed range, as before.
   case "$1" in
+    e007c_*_pilot) SEEDS="2 7 10 11 12 15" ;;
+    e007c_*) SEEDS="2 7 10 11 12 15 $(seq -s ' ' 21 40)" SEED_FIRST=1 SEED_LAST=40 ;;
     e007b_*_pilot) SEED_LAST=12 ;;
     e007b_*) ;;
     *pilot) ;;
