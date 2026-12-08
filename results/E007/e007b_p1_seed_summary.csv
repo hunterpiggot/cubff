@@ -1,0 +1,13 @@
+seed,transitioned,first_epoch_above_threshold,final_epoch,final_higher_entropy,max_higher_entropy,above_at_end,seconds
+1,no,,8193,0.111934,0.364164,below,258
+2,no,,8193,0.102602,0.360991,below,257
+3,no,,8193,0.103475,0.386757,below,258
+4,no,,8193,0.105581,0.380136,below,256
+5,no,,8193,0.105793,0.371782,below,256
+6,no,,8193,0.100901,0.362884,below,258
+7,no,,8193,0.102091,0.368921,below,263
+8,yes,3585,8193,0.138015,3.17607,below,251
+9,no,,8193,0.105946,0.360256,below,257
+10,no,,8193,0.097626,0.384501,below,256
+11,yes,2305,8193,0.110209,1.27159,below,303
+12,no,,8193,0.099642,0.374393,below,265
