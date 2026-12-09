@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+# One row per run (every seed of every arm, controls included):
+#   experiment, arm (queue name), group, seed, state.
+#
+# Usage:   experiments/runs.sh [FILTER]
+# Example: experiments/runs.sh          every run
+#          experiments/runs.sh e009     only names containing "e009"
+#
+# Works from any checkout or worktree. Experiment definitions are read from
+# experiments/experiments.sh in every worktree of this repo (uncommitted edits
+# included) and on every branch, so E007, E008, E009... all resolve wherever
+# you run it. Which runs are listed:
+#   - queued experiments: every planned seed (done, in progress, to do)
+#   - anything else: only seeds that have a log in RUN_DIR
+# States: done | skipped (no takeover at the load epoch) | running NN% |
+#         stopped at NN% (partial log, not the seed running now) | to do
+set -euo pipefail
+FILTER=${1:-}
+RUN_DIR=${RUN_DIR:-$HOME/alife/runs}
+QDIR=${QUEUE_DIR:-$RUN_DIR/queue}
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+
+# 1. Collect every copy of experiments.sh: worktrees first, then branches.
+n=0
+while read -r key path; do
+  [[ $key == worktree && -f "$path/experiments/experiments.sh" ]] || continue
+  n=$((n + 1)); cp "$path/experiments/experiments.sh" "$TMP/def$(printf %03d $n).sh"
+done < <(git -C "$REPO" worktree list --porcelain 2>/dev/null || true)
+while read -r ref; do
+  n=$((n + 1))
+  git -C "$REPO" show "$ref:experiments/experiments.sh" > "$TMP/def$(printf %03d $n).sh" 2>/dev/null \
+    || rm -f "$TMP/def$(printf %03d $n).sh"
+done < <(git -C "$REPO" for-each-ref --format='%(refname)' refs/heads refs/remotes 2>/dev/null || true)
+
+# Names queued now (they define which runs are still "to do").
+QUEUED=$(awk '{print $2}' "$QDIR/queue.txt" 2>/dev/null || true)
+
+# 2. Dump each definition as: name|prefix|max|load_epoch|seeds|desc.
+#    The first file that defines a name wins (worktrees beat branches).
+for f in "$TMP"/def*.sh; do
+  [[ -f $f ]] || continue
+  ( unset FIRST LAST
+    # shellcheck disable=SC1090
+    source "$f" 2>/dev/null || exit 0
+    declare -F exp_config > /dev/null || exit 0
+    # Candidate names: EXP_NAMES, the case labels (some names are not in
+    # EXP_NAMES), and whatever is queued.
+    labels=$(sed -nE 's/^[[:space:]]+([a-z0-9_|]+(\[[0-9]-[0-9]\])?[a-z0-9_|]*)\)[[:space:]]*$/\1/p' "$f" | tr '|' '\n')
+    for l in ${EXP_NAMES:-} $labels $QUEUED; do
+      if [[ $l =~ ^(.*)\[([0-9])-([0-9])\]$ ]]; then
+        for i in $(seq "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}"); do echo "${BASH_REMATCH[1]}$i"; done
+      else echo "$l"; fi
+    done | sort -u | while read -r name; do
+      [[ $name == '*' || -z $name ]] && continue
+      exp_config "$name" > /dev/null 2>&1 || continue
+      [[ -n ${PREFIX:-} ]] || continue
+      if [[ -n ${SEEDS:-} ]]; then s=$SEEDS; else s=$(seq -s ' ' "$SEED_FIRST" "$SEED_LAST"); fi
+      echo "$name|$PREFIX|$MAX_EPOCHS|${LOAD_EPOCH:-0}|$s|$DESC"
+    done )
+done | awk -F'|' '!seen[$1]++' > "$TMP/defs"
+
+# 3. One row per run.
+CUR=$(cat "$QDIR/current.txt" 2>/dev/null || true)   # "full e009_cal_r1, seed 7 (started ...)"
+cur_exp=$(sed -nE 's/^[a-z]+ ([^,]+), seed ([0-9]+).*/\1/p' <<< "$CUR")
+cur_seed=$(sed -nE 's/^[a-z]+ ([^,]+), seed ([0-9]+).*/\2/p' <<< "$CUR")
+cur_prefix=$(awk -F'|' -v n="$cur_exp" '$1 == n {print $2}' "$TMP/defs")
+
+pct() { awk -v e="$1" -v b="$2" -v m="$3" 'BEGIN { p = (m > b) ? (e - b) * 100 / (m - b) : 0;
+  if (p < 0) p = 0; if (p > 100) p = 100; printf "%d%%", p }'; }
+last_epoch() { local e; e=$(tail -n 1 "$1" 2>/dev/null | cut -d, -f1); [[ $e =~ ^[0-9]+$ ]] && echo "$e" || echo 0; }
+
+group_of() {  # name, desc -> control / treatment / pilot / ...
+  local d=${2,,}
+  case "$d" in
+    *benchmark*) echo benchmark ;; *calibration*) echo calibration ;;
+    *exploratory*) echo exploratory ;; *pilot*) echo pilot ;;
+    *"phase 1"*) echo "phase 1 (soup)" ;; *control*) echo control ;;
+    *) echo treatment ;;
+  esac
+}
+
+declare -A done_prefix=()
+{
+  printf 'EXPERIMENT\tARM\tGROUP\tSEED\tSTATE\n'
+  # Queued names first so their full seed plan wins over aliases with the same
+  # log prefix (e.g. e007c_off vs e007c_off_pilot).
+  { for q in $QUEUED; do grep -m1 "^$q|" "$TMP/defs" || true; done; cat "$TMP/defs"; } |
+  while IFS='|' read -r name prefix max load seeds desc; do
+    [[ -n ${done_prefix[$prefix]:-} ]] && continue
+    queued=; grep -qx "$name" <<< "$QUEUED" && queued=1
+    # Seeds with any log, plus (if queued) every planned seed.
+    logged=$(cd "$RUN_DIR" 2>/dev/null && ls -1 "$prefix"[0-9]* 2>/dev/null \
+      | sed -nE "s/^${prefix}([0-9]+)\.csv(\.partial|\.skip)?$/\1/p" | sort -un | tr '\n' ' ' || true)
+    if [[ -n $queued ]]; then list="$seeds $logged"; else list=$logged; fi
+    [[ -n ${list// /} ]] || continue
+    done_prefix[$prefix]=1
+    exp=$(sed -nE 's/^(e[0-9]+[a-z]?).*/\1/p' <<< "$name"); exp=${exp^}
+    [[ $exp =~ ^E[0-9]+[a-z]$ ]] || exp=${exp^^}
+    grp=$(group_of "$name" "$desc")
+    for s in $(tr ' ' '\n' <<< "$list" | grep -E '^[0-9]+$' | sort -un); do
+      f=$RUN_DIR/${prefix}${s}.csv
+      if [[ -f $f.skip ]]; then st="skipped"
+      elif [[ -f $f ]]; then
+        e=$(last_epoch "$f")
+        if (( e >= max )); then st="done"; else st="ended early at $(pct "$e" "$load" "$max")"; fi
+      elif [[ -f $f.partial ]]; then
+        e=$(last_epoch "$f.partial")
+        if [[ $prefix == "$cur_prefix" && $s == "$cur_seed" ]]; then st="running $(pct "$e" "$load" "$max")"
+        else st="stopped at $(pct "$e" "$load" "$max")"; fi
+      else st="to do"; fi
+      printf '%s\t%s\t%s\t%s\t%s\n' "$exp" "$name" "$grp" "$s" "$st"
+    done
+  done | sort -t$'\t' -k1,1V -k2,2V -k4,4n
+} | { if [[ -n $FILTER ]]; then awk -F'\t' -v f="$FILTER" 'NR == 1 || index($2, f)'; else cat; fi; } \
+  | awk -F'\t' '{ r[NR] = $0; for (i = 1; i <= NF; i++) if (length($i) > w[i]) w[i] = length($i) }
+      END { for (n = 1; n <= NR; n++) { k = split(r[n], c, "\t"); line = "";
+              for (i = 1; i <= k; i++) line = line (i < k ? sprintf("%-" w[i] + 2 "s", c[i]) : c[i]);
+              print line } }'
