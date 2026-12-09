@@ -1,2 +1,7 @@
 seed,transitioned,first_epoch_above_threshold,final_epoch,final_higher_entropy,max_higher_entropy,above_at_end,seconds
 2,yes,16065,24001,4.366510,4.44698,above,392
+7,yes,16065,24001,3.869421,4.16682,above,534
+10,yes,16065,24001,3.984209,3.98421,above,954
+11,yes,16321,24001,2.945652,3.00119,above,515
+12,yes,16065,24001,2.537330,3.50586,above,552
+15,yes,16065,24001,2.437850,3.33944,above,641
