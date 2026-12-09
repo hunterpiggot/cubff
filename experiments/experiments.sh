@@ -34,10 +34,10 @@ exp_config() {
       MAX_EPOCHS=16064 LOAD_PREFIX=e007c_p1_seed LOAD_EPOCH=16000 ;;
     e010_lean_r[1-4])
       # Budget: E010_LEAN, else the file experiments/e010_steps.sh wrote.
-      E010_LEAN=${E010_LEAN:-$(cat "${RUN_DIR:-$HOME/alife/runs}/e010_lean_budget" 2>/dev/null || true)}
-      DESC="E010 treatment (lean seasons, budget ${E010_LEAN:-NOT SET}) to epoch 48,000, repeat ${1#e010_lean_r}"
+      e010_lean=${E010_LEAN:-$(cat "${RUN_DIR:-$HOME/alife/runs}/e010_lean_budget" 2>/dev/null || true)}
+      DESC="E010 treatment (lean seasons, budget ${e010_lean:-NOT SET}) to epoch 48,000, repeat ${1#e010_lean_r}"
       LANG_NAME=bff_absorb PREFIX=e010_lean_r${1#e010_lean_r}_seed
-      EXTRA_ARGS="--absorb_stats --stream ${1#e010_lean_r} --lean_budget ${E010_LEAN:-SET_E010_LEAN_FIRST} --season_len 2000 --season_start 16000"
+      EXTRA_ARGS="--absorb_stats --stream ${1#e010_lean_r} --lean_budget ${e010_lean:-RUN_E010_STEPS_FIRST} --season_len 2000 --season_start 16000"
       MAX_EPOCHS=48000 LOAD_PREFIX=e007c_p1_seed LOAD_EPOCH=16000 ;;
     # E009 absorb (pre-registered and signed off Dec 8, 2026). Starts from
     # E007's saved plain-BFF soups at epoch 16,000 (seeds 2 7 10 11 12 15);
