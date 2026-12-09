@@ -1,0 +1,13 @@
+== P1 ==
+ 32 bytes: counted 0  median n/a  values []
+ 64 bytes: counted 7  median 13.468  values [4.306, 11.065, 11.774, 13.468, 17.323, 19.484, 20.613]
+128 bytes: counted 20  median 10.0485  values [0.032, 2.387, 2.774, 7.032, 7.226, 7.661, 7.952, 9.516, 9.806, 9.968, 10.129, 12.145, 12.306, 12.435, 12.629, 13.403, 15.306, 15.387, 16.258, 16.29]
+ratio 128/64 = 0.746; one-sided MW p (128>64) = 0.9594; (128<64, not pre-registered) p = 0.0460
+P1 verdict: refuted
+bootstrap 95% CI for ratio: 0.46 to 1.10
+== P2 ==
+ 32 bytes: 0/20 took over (0%, Wilson 95% CI 0% to 16%)
+ 64 bytes: 9/20 took over (45%, Wilson 95% CI 26% to 66%)
+128 bytes: 20/20 took over (100%, Wilson 95% CI 84% to 100%)
+Cochran-Armitage z = 6.328, one-sided p = 1.24e-10
+P2 verdict: supported
