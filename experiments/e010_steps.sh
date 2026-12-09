@@ -7,6 +7,9 @@
 # all six soups together, rounded down to a power of two = the lower edge of
 # the bucket holding the median.
 #
+# With all six soups measured, the budget is saved to
+# $RUN_DIR/e010_lean_budget, which the e010_lean_rN queue entries read.
+#
 # Usage: experiments/e010_steps.sh   (RUN_DIR defaults to ~/alife/runs)
 set -euo pipefail
 RUN_DIR=${RUN_DIR:-$HOME/alife/runs}
@@ -16,7 +19,7 @@ for s in 2 7 10 11 12 15; do
   [[ -f "$f" ]] && files+=("$f") || echo "missing: $f"
 done
 (( ${#files[@]} > 0 )) || { echo "no e010_steps logs found"; exit 1; }
-awk -F, '
+awk -F, -v budget_file="$RUN_DIR/e010_lean_budget" '
   FNR == 1 { next }
   { for (b = 0; b < 14; b++) { h[FILENAME, b] += $(19 + b); all[b] += $(19 + b) }
     none[FILENAME] += $33; seen[FILENAME] = 1 }
@@ -38,5 +41,11 @@ awk -F, '
     for (b = 0; b < 14; b++) { tot += all[b]; if (b < m) within += all[b] }
     printf "\nLEAN BUDGET (all soups together): %d steps\n", 2 ^ m
     printf "Meetings whose last cross write lands before step %d: %.1f%% of those that write across\n", 2 ^ m, 100 * within / tot
+    print 2 ^ m > budget_file
   }' "${files[@]}"
-(( ${#files[@]} == 6 )) || echo "WARNING: only ${#files[@]} of 6 soups measured; the budget is not final"
+if (( ${#files[@]} == 6 )); then
+  echo "Saved to $RUN_DIR/e010_lean_budget (the e010_lean_rN runs read it)"
+else
+  rm -f "$RUN_DIR/e010_lean_budget"
+  echo "WARNING: only ${#files[@]} of 6 soups measured; the budget is not final and was not saved"
+fi
