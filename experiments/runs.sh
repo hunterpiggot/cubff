@@ -14,6 +14,8 @@
 # you run it. Which runs are listed:
 #   - queued experiments: every planned seed (done, in progress, to do)
 #   - anything else: only seeds that have a log in RUN_DIR
+# STARTED is local time (HH:MM SSs, with the date if not today); TOOK is the
+# run time of a finished seed (from PREFIX_seconds.csv, else file times).
 # States: done | skipped (no takeover at the load epoch) | running NN% |
 #         stopped at NN% (partial log, not the seed running now) | to do
 set -euo pipefail
@@ -73,6 +75,17 @@ pct() { awk -v e="$1" -v b="$2" -v m="$3" 'BEGIN { p = (m > b) ? (e - b) * 100 /
   if (p < 0) p = 0; if (p > 100) p = 100; printf "%d%%", p }'; }
 last_epoch() { local e; e=$(tail -n 1 "$1" 2>/dev/null | cut -d, -f1); [[ $e =~ ^[0-9]+$ ]] && echo "$e" || echo 0; }
 
+TODAY=$(date +%F)
+fmt_start() {  # epoch seconds -> "HH:MM SSs" (date first if not today)
+  [[ -n $1 && $1 -gt 0 ]] || { echo "-"; return; }
+  if [[ $(date -d "@$1" +%F) == "$TODAY" ]]; then date -d "@$1" '+%H:%M %Ss'
+  else date -d "@$1" '+%b %d %H:%M %Ss'; fi
+}
+fmt_took() { [[ -n $1 ]] || { echo "-"; return; }; printf '%dm %02ds' $(( $1 / 60 )) $(( $1 % 60 )); }
+birth() { local b; b=$(stat -c %W "$1" 2>/dev/null || echo 0); [[ $b =~ ^[0-9]+$ ]] && echo "$b" || echo 0; }
+cur_start=$(sed -nE 's/.*\(started ([0-9-]+ [0-9:]+)\).*/\1/p' <<< "$CUR")
+cur_start=$( [[ -n $cur_start ]] && date -d "$cur_start" +%s 2>/dev/null || true)
+
 group_of() {  # name, desc -> control / treatment / pilot / ...
   local d=${2,,}
   case "$d" in
@@ -85,7 +98,7 @@ group_of() {  # name, desc -> control / treatment / pilot / ...
 
 declare -A done_prefix=()
 {
-  printf 'EXPERIMENT\tARM\tGROUP\tSEED\tSTATE\n'
+  printf 'EXPERIMENT\tARM\tGROUP\tSEED\tSTATE\tSTARTED\tTOOK\n'
   # Queued names first so their full seed plan wins over aliases with the same
   # log prefix (e.g. e007c_off vs e007c_off_pilot).
   { for q in $QUEUED; do grep -m1 "^$q|" "$TMP/defs" || true; done; cat "$TMP/defs"; } |
@@ -101,18 +114,27 @@ declare -A done_prefix=()
     exp=$(sed -nE 's/^(e[0-9]+[a-z]?).*/\1/p' <<< "$name"); exp=${exp^}
     [[ $exp =~ ^E[0-9]+[a-z]$ ]] || exp=${exp^^}
     grp=$(group_of "$name" "$desc")
+    secfile=$RUN_DIR/${prefix}_seconds.csv
     for s in $(tr ' ' '\n' <<< "$list" | grep -E '^[0-9]+$' | sort -un); do
       f=$RUN_DIR/${prefix}${s}.csv
+      t0= took=
       if [[ -f $f.skip ]]; then st="skipped"
       elif [[ -f $f ]]; then
         e=$(last_epoch "$f")
         if (( e >= max )); then st="done"; else st="ended early at $(pct "$e" "$load" "$max")"; fi
+        end=$(stat -c %Y "$f")
+        took=$(awk -F, -v s="$s" '$1 == s { v = $2 } END { print v }' "$secfile" 2>/dev/null || true)
+        if [[ $took =~ ^[0-9]+$ ]]; then t0=$(( end - took ))
+        else t0=$(birth "$f"); took=
+          if (( t0 > 0 && end > t0 )); then took=$(( end - t0 )); else t0=; fi; fi
       elif [[ -f $f.partial ]]; then
         e=$(last_epoch "$f.partial")
-        if [[ $prefix == "$cur_prefix" && $s == "$cur_seed" ]]; then st="running $(pct "$e" "$load" "$max")"
+        if [[ $prefix == "$cur_prefix" && $s == "$cur_seed" ]]; then st="running $(pct "$e" "$load" "$max")"; t0=$cur_start
         else st="stopped at $(pct "$e" "$load" "$max")"; fi
+        [[ -n $t0 ]] || t0=$(birth "$f.partial")
       else st="to do"; fi
-      printf '%s\t%s\t%s\t%s\t%s\n' "$exp" "$name" "$grp" "$s" "$st"
+      if [[ $st == "to do" || $st == skipped ]]; then start_s="-"; else start_s=$(fmt_start "$t0"); fi
+      printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$exp" "$name" "$grp" "$s" "$st" "$start_s" "$(fmt_took "$took")"
     done
   done | sort -t$'\t' -k1,1V -k2,2V -k4,4n
 } | { if [[ $FILTER =~ ^[0-9,\ ]+$ ]]; then   # experiment numbers: 8,9,10
