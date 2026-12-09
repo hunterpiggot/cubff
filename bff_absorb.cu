@@ -50,7 +50,12 @@ constexpr uint8_t kInsertByte = '^';
 constexpr uint8_t kDeleteByte = '~';
 
 // Counter slots.
-enum { kCInsn, kCAbsorb, kCInsert, kCDelete, kCJOver, kNumCounters };
+constexpr int kStepBuckets = 14;  // floor(log2(step)), steps 1 to 8,192
+enum {
+  kCInsn, kCAbsorb, kCInsert, kCDelete, kCJOver,
+  kCStepHist,  // E010: kStepBuckets slots, then one for "no cross write"
+  kNumCounters = kCStepHist + kStepBuckets + 1
+};
 
 struct BffAbsorb : Bff {
   static const char *name() { return "bff_absorb"; }
@@ -145,16 +150,32 @@ __device__ __host__ inline void ShiftJunctions(int *j, int n, int at,
 
 // Runs the strip. Returns the number of steps that ran a command, as stock
 // Evaluate does.
+// `budget` is the step limit (stock: kAbsorbSteps; E010 lean seasons pass
+// less). *last_cross gets the 1-based step of the last write command that
+// ran in one program's part and wrote into the other's (0 = none); it is a
+// read-out only and does not change the run.
 __device__ __host__ inline size_t RunMeeting(Meeting &m, bool on,
-                                             int max_len) {
+                                             int max_len, size_t budget,
+                                             size_t *last_cross) {
   size_t nskip = 0;
   int pos = 0, head0 = 0, head1 = 0;
   size_t i = 0;
-  for (; i < kAbsorbSteps; i++) {
+  *last_cross = 0;
+  for (; i < budget; i++) {
     const int len = m.la + m.lb;
     head0 = Wrap(head0, len);
     head1 = Wrap(head1, len);
     const uint8_t c = m.tape[pos];
+    {
+      const BffOp k = Bff::GetOpKind(c);
+      int target = -1;
+      if (k == BffOp::kPlus || k == BffOp::kMinus || k == BffOp::kCopy10) {
+        target = head0;
+      } else if (k == BffOp::kCopy01) {
+        target = head1;
+      }
+      if (target >= 0 && (pos < m.la) != (target < m.la)) *last_cross = i + 1;
+    }
     bool ran = true;
     bool stay = false;  // the delete removed the byte at pos: do not advance
     if (on && c == kAbsorbByte) {
@@ -247,7 +268,8 @@ __global__ void AbsorbRunPairs(uint8_t *programs, uint16_t *lens,
                                size_t seed, uint32_t mutation_prob,
                                unsigned long long *counters,
                                size_t num_programs, size_t num_indices,
-                               bool on, int max_len, uint8_t *refill) {
+                               bool on, int max_len, uint8_t *refill,
+                               size_t budget, bool step_stats) {
   size_t index = GetIndex();
   if (2 * index >= num_programs) return;
   Meeting m;
@@ -286,7 +308,17 @@ __global__ void AbsorbRunPairs(uint8_t *programs, uint16_t *lens,
   }
   size_t ops = 0;
   if (index < num_indices) {
-    ops = RunMeeting(m, on, max_len);
+    size_t last_cross = 0;
+    ops = RunMeeting(m, on, max_len, budget, &last_cross);
+    if (step_stats) {
+      int b = kStepBuckets;  // no cross write
+      if (last_cross > 0) {
+        b = 0;
+        while ((last_cross >> (b + 1)) != 0) b++;
+        if (b >= kStepBuckets) b = kStepBuckets - 1;
+      }
+      IncreaseInsnCount(1, counters + kCStepHist + b);
+    }
   }
   unsigned long long dropped = 0;
   const int nlen = m.la + m.lb;
@@ -543,6 +575,14 @@ void Simulation<BffAbsorb>::RunSimulation(
   }
   const bool on = params.absorb_on;
   const int max_len = params.max_len;
+  // E010 lean seasons: from epoch season_start on, seasons of season_len
+  // epochs alternate, lean first. lean_budget == 0 turns it off (stock).
+  if (params.lean_budget > kAbsorbSteps ||
+      (params.lean_budget != 0 && params.season_len == 0)) {
+    fprintf(stderr, "lean_budget must be at most %zu and season_len at least "
+                    "1\n", kAbsorbSteps);
+    exit(1);
+  }
 
   size_t reset_index = 1;
   size_t epoch = 0;
@@ -741,6 +781,9 @@ void Simulation<BffAbsorb>::RunSimulation(
       state.deletes = cnt[kCDelete];
       state.junction_overflow = cnt[kCJOver];
     }
+    for (int b = 0; b <= kStepBuckets; b++) {
+      state.step_hist[b] = cnt[kCStepHist + b];
+    }
 
     for (size_t i = 0; i < state.frequent_bytes.size(); i++) {
       uint8_t c = sorted[i];
@@ -816,10 +859,17 @@ void Simulation<BffAbsorb>::RunSimulation(
 
     shuf_idx.Write(s.data(), num_programs);
 
+    size_t budget = kAbsorbSteps;
+    if (params.lean_budget != 0 && epoch >= params.season_start &&
+        ((epoch - params.season_start) / params.season_len) % 2 == 0) {
+      budget = params.lean_budget;
+    }
+
     RUN((num_programs + 2 * kNumThreads - 1) / (2 * kNumThreads), kNumThreads,
         AbsorbRunPairs, programs.Get(), lens.Get(), juncs.Get(),
         shuf_idx.Get(), seed(epoch), params.mutation_prob, counters.Get(),
-        num_programs, num_indices, on, max_len, refill.Get());
+        num_programs, num_indices, on, max_len, refill.Get(), budget,
+        params.step_stats);
     if (on) {
       RUN((num_programs + kNumThreads - 1) / kNumThreads, kNumThreads,
           AbsorbRefill, programs.Get(), lens.Get(), juncs.Get(), refill.Get(),

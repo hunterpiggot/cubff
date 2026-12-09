@@ -104,6 +104,14 @@ struct SimulationParams {
   size_t max_len = 512;
   bool absorb_stats = false;
   size_t stream = 0;
+  // E010 lean seasons (bff_absorb only). lean_budget != 0: from epoch
+  // season_start on, seasons of season_len epochs alternate between
+  // lean_budget steps per meeting (first) and the stock 8,192. step_stats
+  // adds a histogram of when the last cross-program write lands.
+  size_t lean_budget = 0;
+  size_t season_len = 2000;
+  size_t season_start = 0;
+  bool step_stats = false;
 };
 
 struct SimulationState {
@@ -172,6 +180,10 @@ struct SimulationState {
   size_t inserts = 0;
   size_t deletes = 0;
   size_t junction_overflow = 0;  // junctions dropped (more than 15 parts)
+  // E010 (--step_stats): meetings since the last log row by step of the
+  // last write from one program into the other; [b] = steps 2^b to
+  // 2^(b+1)-1, [14] = meetings with no such write.
+  size_t step_hist[15] = {};
 };
 
 struct LanguageInterface {

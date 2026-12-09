@@ -14,13 +14,29 @@
 #
 # To add an experiment, add a case below and its name to EXP_NAMES.
 
-EXP_NAMES="e009_bench_off e009_bench_on e009_cal_r1 e009_cal_r2 e009_cal_r3 e009_cal_r4 e009_off_r1 e009_off_r2 e009_off_r3 e009_off_r4 e009_on_r1 e009_on_r2 e009_on_r3 e009_on_r4 e009_fromstart e008_32 e008_64 e008_128 e006pilot e006control e006treatment e007b_p1_pilot e007b_off_pilot e007b_loose_pilot e007b_strict_pilot e007b_p1 e007b_off e007b_loose e007b_strict e007pilot e007pilot3 e007pilot4 e007control e007loose e007strict e007strict3 e003 e002 e005 e004"
+EXP_NAMES="e010_steps e010_lean_r1 e010_lean_r2 e010_lean_r3 e010_lean_r4 e009_bench_off e009_bench_on e009_cal_r1 e009_cal_r2 e009_cal_r3 e009_cal_r4 e009_off_r1 e009_off_r2 e009_off_r3 e009_off_r4 e009_on_r1 e009_on_r2 e009_on_r3 e009_on_r4 e009_fromstart e008_32 e008_64 e008_128 e006pilot e006control e006treatment e007b_p1_pilot e007b_off_pilot e007b_loose_pilot e007b_strict_pilot e007b_p1 e007b_off e007b_loose e007b_strict e007pilot e007pilot3 e007pilot4 e007control e007loose e007strict e007strict3 e003 e002 e005 e004"
 
 exp_config() {
   PREFIX= LANG_NAME=bff_noheads EXTRA_ARGS= MAX_EPOCHS=16000
   SEED_FIRST=1 SEED_LAST=20 DESC=
   CHECKPOINT_AT= LOAD_PREFIX= LOAD_EPOCH= SEEDS= BIN_NAME=main
   case "$1" in
+    # E010 lean seasons (signed off Dec 9, 2026). Same six saved soups and
+    # the same random streams as E009's all-off runs, which are its control
+    # (e009_off_rN). First e010_steps measures when copying finishes; then
+    # experiments/e010_steps.sh prints the lean budget, which goes into
+    # E010_LEAN for the main runs. Seasons: 2,000 epochs lean, 2,000 normal,
+    # from epoch 16,000, so every run ends on a normal season.
+    e010_steps)
+      DESC="E010 step-use measurement: plain soup, 64 epochs, histogram of the last cross-program write"
+      LANG_NAME=bff_absorb PREFIX=e010_steps_seed
+      EXTRA_ARGS="--absorb_stats --step_stats --stream 1"
+      MAX_EPOCHS=16064 LOAD_PREFIX=e007c_p1_seed LOAD_EPOCH=16000 ;;
+    e010_lean_r[1-4])
+      DESC="E010 treatment (lean seasons, budget ${E010_LEAN:-NOT SET}) to epoch 48,000, repeat ${1#e010_lean_r}"
+      LANG_NAME=bff_absorb PREFIX=e010_lean_r${1#e010_lean_r}_seed
+      EXTRA_ARGS="--absorb_stats --stream ${1#e010_lean_r} --lean_budget ${E010_LEAN:-SET_E010_LEAN_FIRST} --season_len 2000 --season_start 16000"
+      MAX_EPOCHS=48000 LOAD_PREFIX=e007c_p1_seed LOAD_EPOCH=16000 ;;
     # E009 absorb (pre-registered and signed off Dec 8, 2026). Starts from
     # E007's saved plain-BFF soups at epoch 16,000 (seeds 2 7 10 11 12 15);
     # each repeat rN is a different random stream (--stream N), the same for
@@ -165,6 +181,7 @@ exp_config() {
   case "$1" in
     e009_bench_*) SEEDS="2" ;;
     e009_cal_*|e009_off_*|e009_on_*) SEEDS="2 7 10 11 12 15" ;;
+    e010_*) SEEDS="2 7 10 11 12 15" ;;
     e007c_*_pilot) SEEDS="2 7 10 11 12 15" ;;
     e007c_*) SEEDS="2 7 10 11 12 15 $(seq -s ' ' 21 40)" SEED_FIRST=1 SEED_LAST=40 ;;
     e007b_*_pilot) SEED_LAST=12 ;;

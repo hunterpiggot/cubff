@@ -170,6 +170,7 @@ int main() {
   }
 
   // 5. Mechanism.
+  size_t last_cross = 0;
   auto meeting = [](const std::vector<uint8_t> &a,
                     const std::vector<uint8_t> &b) {
     Meeting m;
@@ -185,7 +186,7 @@ int main() {
     std::vector<uint8_t> a = z64;
     a[0] = kAbsorbByte;
     Meeting m = meeting(a, z64);
-    RunMeeting(m, true, 512);
+    RunMeeting(m, true, 512, kAbsorbSteps, &last_cross);
     EXPECT(m.absorbed && m.la + m.lb == 128 && m.n_abs == 1,
            "absorb on: absorbed, strip kept at 128 bytes");
     std::vector<uint16_t> out(kJStride);
@@ -193,11 +194,11 @@ int main() {
     StoreJunctions(all, 1, 128, out.data());
     EXPECT(out[0] == 1 && out[1] == 64, "junction recorded at byte 64");
     Meeting off = meeting(a, z64);
-    RunMeeting(off, false, 512);
+    RunMeeting(off, false, 512, kAbsorbSteps, &last_cross);
     EXPECT(!off.absorbed && off.la == 64 && off.lb == 64,
            "absorb off: nothing happens");
     Meeting capped = meeting(a, z64);
-    RunMeeting(capped, true, 100);
+    RunMeeting(capped, true, 100, kAbsorbSteps, &last_cross);
     EXPECT(!capped.absorbed, "absorb over the length cap: nothing happens");
   }
   {
@@ -205,7 +206,7 @@ int main() {
     a[0] = kInsertByte;  // head0 at 0: duplicates byte 0 of A
     a[1] = '+';
     Meeting m = meeting(a, z64);
-    RunMeeting(m, true, 512);
+    RunMeeting(m, true, 512, kAbsorbSteps, &last_cross);
     EXPECT(m.la == 65 && m.lb == 64 && m.tape[1] == kInsertByte &&
            m.tape[2] == '+',
            "insert: A grows to 65 by duplicating the byte under head0");
@@ -219,17 +220,38 @@ int main() {
     std::vector<uint8_t> b = z64;
     b[63] = 'x';
     Meeting m = meeting(a, b);
-    RunMeeting(m, true, 512);
+    RunMeeting(m, true, 512, kAbsorbSteps, &last_cross);
     EXPECT(m.la == 64 && m.lb == 63, "delete with head0 in B: B shrinks to 63");
     Meeting off = meeting(a, b);
-    RunMeeting(off, false, 512);
+    RunMeeting(off, false, 512, kAbsorbSteps, &last_cross);
     EXPECT(off.la == 64 && off.lb == 64, "delete with absorb off: nothing");
   }
   {
     std::vector<uint8_t> a(1, kDeleteByte);  // a 1-byte program
     Meeting m = meeting(a, z64);
-    RunMeeting(m, true, 512);
+    RunMeeting(m, true, 512, kAbsorbSteps, &last_cross);
     EXPECT(m.la == 1, "delete never shrinks a program below 1 byte");
+  }
+  // 6. E010: step budget and the last cross-program write. A hand-written
+  // bff_noheads replicator that copies itself onto its partner; its last
+  // write into the partner is step 962 (worked out by hand simulation).
+  {
+    const char code[] = "@\0[->+<}]>[-<+>]<.>}.>}[.>}]>]";
+    std::vector<uint8_t> a(64, 'a');
+    memcpy(a.data(), code, sizeof(code) - 1);
+    std::vector<uint8_t> b(64, 'x');
+    Meeting m = meeting(a, b);
+    RunMeeting(m, false, 512, kAbsorbSteps, &last_cross);
+    EXPECT(memcmp(m.tape + 64, a.data(), 64) == 0 && last_cross == 962,
+           "full budget: partner becomes a copy, last cross write at step 962");
+    Meeting lean = meeting(a, b);
+    RunMeeting(lean, false, 512, 800, &last_cross);
+    EXPECT(memcmp(lean.tape + 64, a.data(), 64) != 0 && last_cross > 0 &&
+               last_cross <= 800,
+           "budget 800: copy cut off, last cross write within the budget");
+    Meeting idle = meeting(b, b);
+    RunMeeting(idle, false, 512, kAbsorbSteps, &last_cross);
+    EXPECT(last_cross == 0, "no write command: last cross write is 0");
   }
   printf("\n%s (%d failures)\n", failures ? "FAILED" : "ALL PASSED", failures);
   return failures ? 1 : 0;

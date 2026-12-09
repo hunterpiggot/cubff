@@ -232,6 +232,15 @@ FLAG(size_t, max_len, 512,
 FLAG(bool, absorb_stats, false,
      "log the E009 measures: families, fused programs, lengths, instruction "
      "counts (bff_absorb only)");
+FLAG(size_t, lean_budget, 0,
+     "E010: step budget per meeting in lean seasons (bff_absorb only; 0 = "
+     "off)");
+FLAG(size_t, season_len, 2000, "E010: epochs per season");
+FLAG(size_t, season_start, 0,
+     "E010: epoch at which the first (lean) season starts");
+FLAG(bool, step_stats, false,
+     "E010: log when the last cross-program write lands (bff_absorb only; "
+     "needs --absorb_stats)");
 FLAG(size_t, stream, 0,
      "random stream: same seed and soup, different randomness (bff_absorb "
      "only; 0 = the seed's own stream)");
@@ -285,6 +294,19 @@ int main(int argc, char **argv) {
     params.max_len = GetFlag(FLAGS_max_len);
     params.absorb_stats = GetFlag(FLAGS_absorb_stats);
     params.stream = GetFlag(FLAGS_stream);
+    params.lean_budget = GetFlag(FLAGS_lean_budget);
+    params.season_len = GetFlag(FLAGS_season_len);
+    params.season_start = GetFlag(FLAGS_season_start);
+    params.step_stats = GetFlag(FLAGS_step_stats);
+    if ((params.lean_budget != 0 || params.step_stats) &&
+        GetFlag(FLAGS_lang) != "bff_absorb") {
+      fprintf(stderr, "lean_budget and step_stats need --lang bff_absorb\n");
+      return 1;
+    }
+    if (params.step_stats && !params.absorb_stats) {
+      fprintf(stderr, "step_stats needs --absorb_stats\n");
+      return 1;
+    }
     if ((params.absorb_on || params.absorb_stats || params.stream != 0 ||
          params.max_len != 512) &&
         GetFlag(FLAGS_lang) != "bff_absorb") {
@@ -419,7 +441,11 @@ int main(int argc, char **argv) {
                 "families_all,top_family25_share,run_families_exact,"
                 "multi_part_share,sample_fused_share,fused_share,len_mean,"
                 "len_max,share_over64,absorbs,inserts,deletes,"
-                "junction_overflow\n");
+                "junction_overflow%s\n",
+                params.step_stats
+                    ? ",w1,w2,w4,w8,w16,w32,w64,w128,w256,w512,w1024,w2048,"
+                      "w4096,w8192,w_none"
+                    : "");
       } else if (params.room_stats) {
         fprintf(logfile,
                 "epoch,brotli_size,soup_size,higher_entropy,run_families,"
@@ -494,7 +520,7 @@ int main(int argc, char **argv) {
         if (params.absorb_stats) {
           fprintf(logfile,
                   "%zu,%zu,%zu,%f,%f,%zu,%f,%zu,%f,%f,%f,%f,%zu,%f,%zu,%zu,%zu,"
-                  "%zu\n",
+                  "%zu",
                   state.epoch, state.brotli_size,
                   state.soup.size() / kSingleTapeSize, state.higher_entropy,
                   state.eff_families, state.families_all,
@@ -503,6 +529,10 @@ int main(int argc, char **argv) {
                   state.fused_share, state.len_mean, state.len_max,
                   state.share_over64, state.absorbs, state.inserts,
                   state.deletes, state.junction_overflow);
+          if (params.step_stats) {
+            for (size_t h : state.step_hist) fprintf(logfile, ",%zu", h);
+          }
+          fprintf(logfile, "\n");
         } else if (params.room_stats) {
           fprintf(logfile, "%zu,%zu,%zu,%f,%zu,%f,%f,%zu,%f,%zu,%f\n",
                   state.epoch, state.brotli_size,
