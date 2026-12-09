@@ -16,6 +16,11 @@
 #   - anything else: only seeds that have a log in RUN_DIR
 # STARTED is local time (HH:MM SSs, with the date if not today); TOOK is the
 # run time of a finished seed (from PREFIX_seconds.csv, else file times).
+# ENTROPY is higher_entropy in the last log row; TAKEOVER is the first epoch
+# it went above 1.0 (or "no"); METRIC is the experiment's verdict measure,
+# averaged over the last 8 log rows: eff_families (E009), run_families (E008),
+# body_families (E007), push/pull minority share (E006). Running seeds show
+# their current values.
 # States: done | skipped (no takeover at the load epoch) | running NN% |
 #         stopped at NN% (partial log, not the seed running now) | to do
 set -euo pipefail
@@ -86,6 +91,25 @@ birth() { local b; b=$(stat -c %W "$1" 2>/dev/null || echo 0); [[ $b =~ ^[0-9]+$
 cur_start=$(sed -nE 's/.*\(started ([0-9-]+ [0-9:]+)\).*/\1/p' <<< "$CUR")
 cur_start=$( [[ -n $cur_start ]] && date -d "$cur_start" +%s 2>/dev/null || true)
 
+metrics() {  # log file -> ENTROPY<tab>TAKEOVER<tab>METRIC
+  awk -F, '
+    NR == 1 { for (i = 1; i <= NF; i++) col[$i] = i
+              if ("eff_families" in col) { m = col["eff_families"]; name = "eff_families" }
+              else if ("run_families" in col) { m = col["run_families"]; name = "run_families" }
+              else if ("body_families" in col) { m = col["body_families"]; name = "body_families" }
+              else if ("push_copies" in col) { pu = col["push_copies"]; pl = col["pull_copies"]; name = "minority_share" }
+              next }
+    $1 !~ /^[0-9]+$/ { next }
+    { h = $4; if (!t && $4 + 0 > 1.0) t = $1; n++
+      if (m) v[n % 8] = $m
+      else if (pu) { a = $pu + 0; b = $pl + 0; v[n % 8] = (a + b > 0) ? (a < b ? a : b) / (a + b) : 0 } }
+    END {
+      if (!n) { printf "-\t-\t-"; exit }
+      k = n < 8 ? n : 8; s = 0; for (i = 0; i < 8; i++) if (i in v) s += v[i]
+      printf "%.3f\t%s\t%s", h, (t ? t : "no"), (name ? sprintf("%s %.3g", name, s / k) : "-")
+    }' "$1"
+}
+
 group_of() {  # name, desc -> control / treatment / pilot / ...
   local d=${2,,}
   case "$d" in
@@ -98,7 +122,7 @@ group_of() {  # name, desc -> control / treatment / pilot / ...
 
 declare -A done_prefix=()
 {
-  printf 'EXPERIMENT\tARM\tGROUP\tSEED\tSTATE\tSTARTED\tTOOK\n'
+  printf 'EXPERIMENT\tARM\tGROUP\tSEED\tSTATE\tSTARTED\tTOOK\tENTROPY\tTAKEOVER\tMETRIC\n'
   # Queued names first so their full seed plan wins over aliases with the same
   # log prefix (e.g. e007c_off vs e007c_off_pilot).
   { for q in $QUEUED; do grep -m1 "^$q|" "$TMP/defs" || true; done; cat "$TMP/defs"; } |
@@ -133,8 +157,9 @@ declare -A done_prefix=()
         else st="stopped at $(pct "$e" "$load" "$max")"; fi
         [[ -n $t0 ]] || t0=$(birth "$f.partial")
       else st="to do"; fi
-      if [[ $st == "to do" || $st == skipped ]]; then start_s="-"; else start_s=$(fmt_start "$t0"); fi
-      printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$exp" "$name" "$grp" "$s" "$st" "$start_s" "$(fmt_took "$took")"
+      if [[ $st == "to do" || $st == skipped ]]; then start_s="-"; res=$'-\t-\t-'
+      else start_s=$(fmt_start "$t0"); if [[ -f $f ]]; then res=$(metrics "$f"); else res=$(metrics "$f.partial"); fi; fi
+      printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$exp" "$name" "$grp" "$s" "$st" "$start_s" "$(fmt_took "$took")" "$res"
     done
   done | sort -t$'\t' -k1,1V -k2,2V -k4,4n
 } | { if [[ $FILTER =~ ^[0-9,\ ]+$ ]]; then   # experiment numbers: 8,9,10
