@@ -2,9 +2,11 @@
 # One row per run (every seed of every arm, controls included):
 #   experiment, arm (queue name), group, seed, state.
 #
-# Usage:   experiments/runs.sh [FILTER]
+# Usage:   experiments/runs.sh [NUMBERS | NAME]
 # Example: experiments/runs.sh          every run
-#          experiments/runs.sh e009     only names containing "e009"
+#          experiments/runs.sh 9        only E009
+#          experiments/runs.sh 8,9,10   E008, E009 and E010 (7 also shows E007c)
+#          experiments/runs.sh e009_off only arms whose name contains "e009_off"
 #
 # Works from any checkout or worktree. Experiment definitions are read from
 # experiments/experiments.sh in every worktree of this repo (uncommitted edits
@@ -15,7 +17,7 @@
 # States: done | skipped (no takeover at the load epoch) | running NN% |
 #         stopped at NN% (partial log, not the seed running now) | to do
 set -euo pipefail
-FILTER=${1:-}
+FILTER="$*"
 RUN_DIR=${RUN_DIR:-$HOME/alife/runs}
 QDIR=${QUEUE_DIR:-$RUN_DIR/queue}
 REPO=$(cd "$(dirname "$0")/.." && pwd)
@@ -113,7 +115,11 @@ declare -A done_prefix=()
       printf '%s\t%s\t%s\t%s\t%s\n' "$exp" "$name" "$grp" "$s" "$st"
     done
   done | sort -t$'\t' -k1,1V -k2,2V -k4,4n
-} | { if [[ -n $FILTER ]]; then awk -F'\t' -v f="$FILTER" 'NR == 1 || index($2, f)'; else cat; fi; } \
+} | { if [[ $FILTER =~ ^[0-9,\ ]+$ ]]; then   # experiment numbers: 8,9,10
+        awk -F'\t' -v l="$FILTER" 'BEGIN { n = split(l, a, /[, ]+/); for (i = 1; i <= n; i++) if (a[i] != "") want[a[i] + 0] = 1 }
+          NR == 1 { print; next } { x = $1; gsub(/[^0-9]/, "", x); if ((x + 0) in want) print }'
+      elif [[ -n $FILTER ]]; then awk -F'\t' -v f="$FILTER" 'NR == 1 || index($2, f)'
+      else cat; fi; } \
   | awk -F'\t' '{ r[NR] = $0; for (i = 1; i <= NF; i++) if (length($i) > w[i]) w[i] = length($i) }
       END { for (n = 1; n <= NR; n++) { k = split(r[n], c, "\t"); line = "";
               for (i = 1; i <= k; i++) line = line (i < k ? sprintf("%-" w[i] + 2 "s", c[i]) : c[i]);
