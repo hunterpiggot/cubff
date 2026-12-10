@@ -21,10 +21,22 @@
 # averaged over the last 8 log rows: eff_families (E009), run_families (E008),
 # body_families (E007), push/pull minority share (E006). Running seeds show
 # their current values.
+# NODE is the machine that ran (or is running) the seed, from the
+# coordinator's queue/jobs.csv and claims ("-" for runs from before the
+# multi-GPU queue). On a machine whose cluster.conf names a remote
+# coordinator, the table is built there over ssh (RUNS_LOCAL=1 forces the
+# local files instead).
 # States: done | skipped (no takeover at the load epoch) | running NN% |
 #         stopped at NN% (partial log, not the seed running now) | to do
 set -euo pipefail
 FILTER="$*"
+HERE=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=cluster_lib.sh
+source "$HERE/cluster_lib.sh"
+if [[ $COORD != local && -z ${RUNS_LOCAL:-} ]]; then
+  if out=$(cx runs "$@"); then printf '%s\n' "$out"; exit 0; fi
+  echo "(coordinator $COORD unreachable; showing this machine's files)" >&2
+fi
 RUN_DIR=${RUN_DIR:-$HOME/alife/runs}
 QDIR=${QUEUE_DIR:-$RUN_DIR/queue}
 REPO=$(cd "$(dirname "$0")/.." && pwd)
@@ -32,6 +44,13 @@ TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
 # 1. Collect every copy of experiments.sh: worktrees first, then branches.
+#    Frozen settings of queued experiments (queue/specs) beat all of them.
+for f in "$QDIR"/specs/*.env; do
+  [[ -f $f ]] || continue
+  ( NAME= PREFIX= MAX_EPOCHS= LOAD_EPOCH= SEEDS= DESC=
+    # shellcheck disable=SC1090
+    source "$f" && echo "$NAME|$PREFIX|$MAX_EPOCHS|${LOAD_EPOCH:-0}|$SEEDS|$DESC" ) || true
+done > "$TMP/specdefs"
 n=0
 while read -r key path; do
   [[ $key == worktree && -f "$path/experiments/experiments.sh" ]] || continue
@@ -68,13 +87,28 @@ for f in "$TMP"/def*.sh; do
       if [[ -n ${SEEDS:-} ]]; then s=$SEEDS; else s=$(seq -s ' ' "$SEED_FIRST" "$SEED_LAST"); fi
       echo "$name|$PREFIX|$MAX_EPOCHS|${LOAD_EPOCH:-0}|$s|$DESC"
     done )
-done | awk -F'|' '!seen[$1]++' > "$TMP/defs"
+done | cat "$TMP/specdefs" - | awk -F'|' '!seen[$1]++' > "$TMP/defs"
 
 # 3. One row per run.
 CUR=$(cat "$QDIR/current.txt" 2>/dev/null || true)   # "full e009_cal_r1, seed 7 (started ...)"
 cur_exp=$(sed -nE 's/^[a-z]+ ([^,]+), seed ([0-9]+).*/\1/p' <<< "$CUR")
 cur_seed=$(sed -nE 's/^[a-z]+ ([^,]+), seed ([0-9]+).*/\2/p' <<< "$CUR")
 cur_prefix=$(awk -F'|' -v n="$cur_exp" '$1 == n {print $2}' "$TMP/defs")
+
+# Multi-GPU queue: seeds claimed by a node right now, and the node that
+# finished each seed.
+declare -A claim_node=() claim_start=() ran_on=()
+for f in "$QDIR"/claims/*@*; do
+  [[ -f $f ]] || continue
+  c=${f##*/}; read -r cn cs < "$f" || true
+  cp=$(awk -F'|' -v n="${c%@*}" '$1 == n {print $2; exit}' "$TMP/defs")
+  [[ -n $cp ]] || continue
+  claim_node[$cp@${c##*@}]=$cn; claim_start[$cp@${c##*@}]=$cs
+done
+if [[ -f $QDIR/jobs.csv ]]; then
+  while IFS=, read -r jp js jn; do ran_on[$jp@$js]=$jn
+  done < <(awk -F, 'NR > 1 && ($8 == "ok" || $8 == "skipped") { print $2 "," $3 "," $4 }' "$QDIR/jobs.csv")
+fi
 
 pct() { awk -v e="$1" -v b="$2" -v m="$3" 'BEGIN { p = (m > b) ? (e - b) * 100 / (m - b) : 0;
   if (p < 0) p = 0; if (p > 100) p = 100; printf "%d%%", p }'; }
@@ -122,7 +156,7 @@ group_of() {  # name, desc -> control / treatment / pilot / ...
 
 declare -A done_prefix=()
 {
-  printf 'EXPERIMENT\tARM\tGROUP\tSEED\tSTATE\tSTARTED\tTOOK\tENTROPY\tTAKEOVER\tMETRIC\n'
+  printf 'EXPERIMENT\tARM\tGROUP\tSEED\tSTATE\tNODE\tSTARTED\tTOOK\tENTROPY\tTAKEOVER\tMETRIC\n'
   # Queued names first so their full seed plan wins over aliases with the same
   # log prefix (e.g. e007c_off vs e007c_off_pilot).
   { for q in $QUEUED; do grep -m1 "^$q|" "$TMP/defs" || true; done; cat "$TMP/defs"; } |
@@ -141,7 +175,7 @@ declare -A done_prefix=()
     secfile=$RUN_DIR/${prefix}_seconds.csv
     for s in $(tr ' ' '\n' <<< "$list" | grep -E '^[0-9]+$' | sort -un); do
       f=$RUN_DIR/${prefix}${s}.csv
-      t0= took=
+      t0= took= node=${ran_on[$prefix@$s]:--}
       if [[ -f $f.skip ]]; then st="skipped"
       elif [[ -f $f ]]; then
         e=$(last_epoch "$f")
@@ -151,6 +185,9 @@ declare -A done_prefix=()
         if [[ $took =~ ^[0-9]+$ ]]; then t0=$(( end - took ))
         else t0=$(birth "$f"); took=
           if (( t0 > 0 && end > t0 )); then took=$(( end - t0 )); else t0=; fi; fi
+      elif [[ -n ${claim_node[$prefix@$s]:-} ]]; then
+        e=0; [[ -f $f.partial ]] && e=$(last_epoch "$f.partial")
+        st="running $(pct "$e" "$load" "$max")"; node=${claim_node[$prefix@$s]}; t0=${claim_start[$prefix@$s]}
       elif [[ -f $f.partial ]]; then
         e=$(last_epoch "$f.partial")
         if [[ $prefix == "$cur_prefix" && $s == "$cur_seed" ]]; then st="running $(pct "$e" "$load" "$max")"; t0=$cur_start
@@ -158,8 +195,9 @@ declare -A done_prefix=()
         [[ -n $t0 ]] || t0=$(birth "$f.partial")
       else st="to do"; fi
       if [[ $st == "to do" || $st == skipped ]]; then start_s="-"; res=$'-\t-\t-'
-      else start_s=$(fmt_start "$t0"); if [[ -f $f ]]; then res=$(metrics "$f"); else res=$(metrics "$f.partial"); fi; fi
-      printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$exp" "$name" "$grp" "$s" "$st" "$start_s" "$(fmt_took "$took")" "$res"
+      else start_s=$(fmt_start "$t0")
+        if [[ -f $f ]]; then res=$(metrics "$f"); elif [[ -f $f.partial ]]; then res=$(metrics "$f.partial"); else res=$'-\t-\t-'; fi; fi
+      printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$exp" "$name" "$grp" "$s" "$st" "$node" "$start_s" "$(fmt_took "$took")" "$res"
     done
   done | sort -t$'\t' -k1,1V -k2,2V -k4,4n
 } | { if [[ $FILTER =~ ^[0-9,\ ]+$ ]]; then   # experiment numbers: 8,9,10
