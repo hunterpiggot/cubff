@@ -89,11 +89,12 @@ do_import() {  # old queue on this machine -> coordinator, same order
     echo "  touch $old/stop" >&2; exit 1
   fi
   load_defs
-  while read -r kind e; do
+  # Read the old queue on fd 3: the ssh calls inside do_put read stdin.
+  while read -r kind e <&3; do
     [[ -n ${e:-} ]] || continue
     check_names "$e"
-    BIN=$(cat "$old/bin/$e.path" 2>/dev/null || true) NO_PROBE=1 do_put "$kind" "$e"
-  done < "$old/queue.txt"
+    BIN=$(cat "$old/bin/$e.path" 2>/dev/null || true) NO_PROBE=1 do_put "$kind" "$e" < /dev/null
+  done 3< "$old/queue.txt"
   mv "$old/queue.txt" "$old/queue.txt.imported"
   echo "old queue moved; its file is kept as $old/queue.txt.imported"
 }
