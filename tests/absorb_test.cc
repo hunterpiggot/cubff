@@ -145,6 +145,76 @@ int main() {
            "under 1%%)", st.run_families_exact);
   }
 
+  // 3b. Common families (noise-proof variety). Known split from test 3: only
+  // the 1987-copy family holds >= 1% (21 of 2048), so common = 1 family.
+  {
+    std::vector<uint8_t> fps(sample * 2 * kSlot, 0);
+    for (size_t s = 0; s < sample; s++) {
+      int type = s < 1987 ? 0 : s < 2007 ? 1 : s < 2027 ? 2 : s < 2047 ? 3 : 4;
+      uint8_t *fp = &fps[s * 2 * kSlot];
+      for (int k = 0; k < 10; k++) {
+        fp[type * 20 + k] = 1;
+        fp[kSlot + type * 20 + k] = 1 + type;
+      }
+    }
+    AbsorbSampleStats st =
+        AbsorbComputeSampleStats(fps.data(), empty_juncs.data(), sample);
+    EXPECT(st.common_count == 1 && std::fabs(st.common_families - 1) < 1e-9 &&
+               std::fabs(st.common_share - 1987.0 / sample) < 1e-6,
+           "common families on known split: %zu, effective %.4f, share %.4f "
+           "(want 1, 1, %.4f)", st.common_count, st.common_families,
+           st.common_share, 1987.0 / sample);
+  }
+  // 3c. Every program its own family (a random-like soup): eff_families is
+  // the sample size, common_families is 0.
+  {
+    std::vector<uint8_t> fps(sample * 2 * kSlot, 0);
+    for (size_t s = 0; s < sample; s++) {
+      uint8_t *fp = &fps[s * 2 * kSlot];
+      for (int k = 0; k < 8; k++) {
+        fp[k] = 1;
+        fp[kSlot + k] = (uint8_t)(SplitMix64(s * 8 + k) | 1);
+      }
+      fp[8] = 1;  // make every code distinct beyond 25%: unique id bytes
+      fp[kSlot + 8] = s & 0xFF;
+      fp[9] = 1;
+      fp[kSlot + 9] = (s >> 8) | 0x80;
+    }
+    AbsorbSampleStats st =
+        AbsorbComputeSampleStats(fps.data(), empty_juncs.data(), sample);
+    EXPECT(st.eff_families > 1000 && st.common_count == 0 &&
+               st.common_families == 0 && st.common_share == 0,
+           "all-unique sample: eff_families %.1f, common families %zu, "
+           "effective %.1f (want >1000, 0, 0)", st.eff_families,
+           st.common_count, st.common_families);
+  }
+  // 3d. Four equal kinds of 500 plus 48 one-off programs: common = 4.
+  {
+    std::vector<uint8_t> fps(sample * 2 * kSlot, 0);
+    for (size_t s = 0; s < sample; s++) {
+      uint8_t *fp = &fps[s * 2 * kSlot];
+      if (s < 2000) {
+        int type = s / 500;
+        for (int k = 0; k < 10; k++) {
+          fp[type * 20 + k] = 1;
+          fp[kSlot + type * 20 + k] = 1 + type;
+        }
+      } else {
+        for (int k = 0; k < 4; k++) {
+          fp[100 + k] = 1;
+          fp[kSlot + 100 + k] = (uint8_t)(s * 4 + k);
+        }
+      }
+    }
+    AbsorbSampleStats st =
+        AbsorbComputeSampleStats(fps.data(), empty_juncs.data(), sample);
+    EXPECT(st.common_count == 4 && std::fabs(st.common_families - 4) < 1e-9 &&
+               st.eff_families > 4.5,
+           "4 kinds + 48 one-offs: common %zu, effective %.4f, eff_families "
+           "%.2f (want 4, 4, >4.5)", st.common_count, st.common_families,
+           st.eff_families);
+  }
+
   // 4. Multi-part: junction at 64. Sample 0 runs bytes 3-20 and 70-85 (both
   // parts); sample 1 runs only 3-20; the rest are not fused.
   {

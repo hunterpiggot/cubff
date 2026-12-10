@@ -441,7 +441,7 @@ int main(int argc, char **argv) {
                 "families_all,top_family25_share,run_families_exact,"
                 "multi_part_share,sample_fused_share,fused_share,len_mean,"
                 "len_max,share_over64,absorbs,inserts,deletes,"
-                "junction_overflow%s\n",
+                "junction_overflow%s,common_families,common_count,common_share\n",
                 params.step_stats
                     ? ",w1,w2,w4,w8,w16,w32,w64,w128,w256,w512,w1024,w2048,"
                       "w4096,w8192,w_none"
@@ -532,6 +532,8 @@ int main(int argc, char **argv) {
           if (params.step_stats) {
             for (size_t h : state.step_hist) fprintf(logfile, ",%zu", h);
           }
+          fprintf(logfile, ",%f,%zu,%f", state.common_families,
+                  state.common_count, state.common_share);
           fprintf(logfile, "\n");
         } else if (params.room_stats) {
           fprintf(logfile, "%zu,%zu,%zu,%f,%zu,%f,%f,%zu,%f,%zu,%f\n",

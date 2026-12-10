@@ -463,6 +463,13 @@ struct AbsorbSampleStats {
   size_t run_families_exact = 0;
   float multi_part_share = 0;
   float sample_fused_share = 0;
+  // Noise-proof variety (after E009): families holding >= 1% of the sample
+  // are "common". common_families = exp(Shannon entropy) of the common
+  // families' shares among themselves (0 when there are none), so junk
+  // singletons and random programs add nothing.
+  double common_families = 0;
+  size_t common_count = 0;
+  float common_share = 0;  // share of the sample in common families
 };
 
 // fps: sample * 2 * kSlot bytes from AbsorbFingerprints. juncs: the sampled
@@ -512,6 +519,35 @@ AbsorbSampleStats AbsorbComputeSampleStats(const uint8_t *fps,
   st.eff_families = std::exp(h);
   st.families_all = sizes.size();
   st.top_family25_share = top * 1.0 / sample;
+  {
+    const size_t min_size = (sample + 99) / 100;
+    size_t in_common = 0;
+    for (size_t n : sizes) {
+      if (n >= min_size) {
+        st.common_count++;
+        in_common += n;
+      }
+    }
+    if (in_common > 0) {
+      double hc = 0;
+      for (size_t n : sizes) {
+        if (n < min_size) continue;
+        double q = n * 1.0 / in_common;
+        hc -= q * std::log(q);
+      }
+      st.common_families = std::exp(hc);
+    }
+    st.common_share = in_common * 1.0 / sample;
+    // Calibration aid: CUBFF_FAMILY_DUMP=1 prints every family size (largest
+    // first) to stderr. Measurement only; the simulation is unchanged.
+    if (getenv("CUBFF_FAMILY_DUMP")) {
+      std::vector<size_t> sorted_sizes = sizes;
+      std::sort(sorted_sizes.rbegin(), sorted_sizes.rend());
+      fprintf(stderr, "family_sizes");
+      for (size_t n : sorted_sizes) fprintf(stderr, " %zu", n);
+      fprintf(stderr, "\n");
+    }
+  }
   // E008-style: identical running code, groups holding >= 1% of the sample.
   std::unordered_map<std::string, size_t> exact;
   for (size_t s = 0; s < sample; s++) {
@@ -768,6 +804,9 @@ void Simulation<BffAbsorb>::RunSimulation(
           host_fps.data(), sample_juncs.data(), sample);
       state.eff_families = st.eff_families;
       state.families_all = st.families_all;
+      state.common_families = st.common_families;
+      state.common_count = st.common_count;
+      state.common_share = st.common_share;
       state.top_family25_share = st.top_family25_share;
       state.run_families_exact = st.run_families_exact;
       state.multi_part_share = st.multi_part_share;

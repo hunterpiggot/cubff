@@ -167,6 +167,10 @@ struct SimulationState {
   double eff_families = 0;       // exp(Shannon entropy) of family shares,
                                  // families = running code within 25%
   size_t families_all = 0;       // number of those families, any size
+  double common_families = 0;   // exp(Shannon) over families >= 1% of
+                                 // sample, shares among themselves
+  size_t common_count = 0;
+  float common_share = 0;
   float top_family25_share = 0;  // share held by the largest of them
   size_t run_families_exact = 0; // identical running code, >= 1% (E008-style)
   float multi_part_share = 0;    // sampled programs that are fused and run
