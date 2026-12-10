@@ -21,6 +21,8 @@
 # averaged over the last 8 log rows: eff_families (E009), run_families (E008),
 # body_families (E007), push/pull minority share (E006). Running seeds show
 # their current values.
+# "#" numbers the runs 1, 2, 3... within each experiment's group (control,
+# treatment, ...), in the order listed.
 # NODE is the machine that ran (or is running) the seed, from the
 # coordinator's queue/jobs.csv and claims ("-" for runs from before the
 # multi-GPU queue). On a machine whose cluster.conf names a remote
@@ -205,6 +207,8 @@ declare -A done_prefix=()
           NR == 1 { print; next } { x = $1; gsub(/[^0-9]/, "", x); if ((x + 0) in want) print }'
       elif [[ -n $FILTER ]]; then awk -F'\t' -v f="$FILTER" 'NR == 1 || index($2, f)'
       else cat; fi; } \
+  | awk -F'\t' -v OFS='\t' 'NR == 1 { print "#", $0; next }   # run number within experiment + group
+      { k = $1 FS $3; print ++n[k], $0 }' \
   | awk -F'\t' '{ r[NR] = $0; for (i = 1; i <= NF; i++) if (length($i) > w[i]) w[i] = length($i) }
       END { for (n = 1; n <= NR; n++) { k = split(r[n], c, "\t"); line = "";
               for (i = 1; i <= k; i++) line = line (i < k ? sprintf("%-" w[i] + 2 "s", c[i]) : c[i]);
