@@ -596,13 +596,23 @@ void Simulation<BffAbsorb>::RunSimulation(
   constexpr size_t kNumThreads = 32;
   size_t num_programs = params.num_programs;
 
-  if (params.save_to.has_value() || params.reset_interval.has_value() ||
-      params.eval_selfrep || params.lock_stats || params.fuel_stats ||
-      params.room_stats) {
+  if (params.reset_interval.has_value() || params.eval_selfrep ||
+      params.lock_stats || params.fuel_stats || params.room_stats) {
     fprintf(stderr,
-            "bff_absorb does not support checkpoint_dir, reset_interval, "
-            "eval_selfrep, lock_stats, fuel_stats or room_stats\n");
+            "bff_absorb does not support reset_interval, eval_selfrep, "
+            "lock_stats, fuel_stats or room_stats\n");
     exit(1);
+  }
+  // Checkpoints (added for E010's saved soups) use the stock file format, so
+  // they need every program at 64 bytes: absorb must be off.
+  if (params.save_to.has_value() && params.absorb_on) {
+    fprintf(stderr, "bff_absorb: checkpoint_dir needs absorb off\n");
+    exit(1);
+  }
+  if (params.save_to.has_value()) {
+    CHECK(mkdir(params.save_to->c_str(),
+                S_IRWXU | S_IRWXG | S_IROTH | S_IXOTH) != -1 ||
+          errno == EEXIST);
   }
   if (params.max_len < (size_t)kBaseLen || params.max_len > (size_t)kSlot) {
     fprintf(stderr, "max_len must be from %d to %d (build with ABSORB_SLOT=N "
@@ -837,6 +847,21 @@ void Simulation<BffAbsorb>::RunSimulation(
       state.uncommon_bytes[i].first = BffAbsorb::MapChar(c, chmem);
       state.uncommon_bytes[i].second =
           counts[(int)c] * 1.0 / state.soup.size();
+    }
+    // Same timing and file as stock: the soup after loop epoch E is saved as
+    // E.dat with header epoch E + 1 (= epochs_done).
+    if (params.save_to.has_value() &&
+        (epochs_done - 1) % params.save_interval == 0) {
+      CHECK(state.soup.size() == num_programs * kSingleTapeSize);
+      std::vector<char> save_path(params.save_to->size() + 20);
+      snprintf(save_path.data(), save_path.size(), "%s/%010zu.dat",
+               params.save_to->c_str(), epochs_done - 1);
+      FILE *f = CheckFopen(save_path.data(), "w");
+      fwrite(&reset_index, sizeof(reset_index), 1, f);
+      fwrite(&num_programs, sizeof(num_programs), 1, f);
+      fwrite(&epochs_done, sizeof(epochs_done), 1, f);
+      fwrite(state.soup.data(), 1, state.soup.size(), f);
+      fclose(f);
     }
     if (callback(state)) return true;
     num_runs = 0;
