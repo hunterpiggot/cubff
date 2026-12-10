@@ -18,7 +18,9 @@
 # run time of a finished seed (from PREFIX_seconds.csv, else file times).
 # ENTROPY is higher_entropy in the last log row; TAKEOVER is the first epoch
 # it went above 1.0 (or "no"); METRIC is the experiment's verdict measure,
-# averaged over the last 8 log rows: eff_families (E009), run_families (E008),
+# averaged over the last 8 log rows: common_families (E010 on; 0 when mean
+# higher_entropy over those rows is below 1.0, as in the E010 verdict),
+# eff_families (E009), run_families (E008),
 # body_families (E007), push/pull minority share (E006). Running seeds show
 # their current values.
 # "#" numbers the runs 1, 2, 3... within each experiment's group (control,
@@ -130,18 +132,22 @@ cur_start=$( [[ -n $cur_start ]] && date -d "$cur_start" +%s 2>/dev/null || true
 metrics() {  # log file -> ENTROPY<tab>TAKEOVER<tab>METRIC
   awk -F, '
     NR == 1 { for (i = 1; i <= NF; i++) col[$i] = i
-              if ("eff_families" in col) { m = col["eff_families"]; name = "eff_families" }
+              if ("common_families" in col) { m = col["common_families"]; name = "common_families"; guard = 1 }
+              else if ("eff_families" in col) { m = col["eff_families"]; name = "eff_families" }
               else if ("run_families" in col) { m = col["run_families"]; name = "run_families" }
               else if ("body_families" in col) { m = col["body_families"]; name = "body_families" }
               else if ("push_copies" in col) { pu = col["push_copies"]; pl = col["pull_copies"]; name = "minority_share" }
               next }
     $1 !~ /^[0-9]+$/ { next }
     { h = $4; if (!t && $4 + 0 > 1.0) t = $1; n++
+      e[n % 8] = $4
       if (m) v[n % 8] = $m
       else if (pu) { a = $pu + 0; b = $pl + 0; v[n % 8] = (a + b > 0) ? (a < b ? a : b) / (a + b) : 0 } }
     END {
       if (!n) { printf "-\t-\t-"; exit }
-      k = n < 8 ? n : 8; s = 0; for (i = 0; i < 8; i++) if (i in v) s += v[i]
+      k = n < 8 ? n : 8; s = 0; se = 0
+      for (i = 0; i < 8; i++) { if (i in v) s += v[i]; if (i in e) se += e[i] }
+      if (guard && se / k < 1.0) s = 0
       printf "%.3f\t%s\t%s", h, (t ? t : "no"), (name ? sprintf("%s %.3g", name, s / k) : "-")
     }' "$1"
 }
