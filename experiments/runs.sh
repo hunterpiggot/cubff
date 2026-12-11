@@ -14,7 +14,8 @@
 # you run it. Which runs are listed:
 #   - queued experiments: every planned seed (done, in progress, to do)
 #   - anything else: only seeds that have a log in RUN_DIR
-# STARTED is local time (HH:MM SSs, with the date if not today); TOOK is the
+# STARTED is Hunter's local time, America/Denver, in 12-hour form ("3:25pm",
+# with the date if not today), whatever the host clock's zone; TOOK is the
 # run time of a finished seed (from PREFIX_seconds.csv, else file times).
 # ENTROPY is higher_entropy in the last log row; TAKEOVER is the first epoch
 # it went above 1.0 (or "no"); METRIC is the experiment's verdict measure,
@@ -118,11 +119,12 @@ pct() { awk -v e="$1" -v b="$2" -v m="$3" 'BEGIN { p = (m > b) ? (e - b) * 100 /
   if (p < 0) p = 0; if (p > 100) p = 100; printf "%d%%", p }'; }
 last_epoch() { local e; e=$(tail -n 1 "$1" 2>/dev/null | cut -d, -f1); [[ $e =~ ^[0-9]+$ ]] && echo "$e" || echo 0; }
 
-TODAY=$(date +%F)
-fmt_start() {  # epoch seconds -> "HH:MM SSs" (date first if not today)
+SHOW_TZ=${SHOW_TZ:-America/Denver}   # STARTED is shown in this zone
+TODAY=$(TZ=$SHOW_TZ date +%F)
+fmt_start() {  # epoch seconds -> "3:25pm" (date first if not today)
   [[ -n $1 && $1 -gt 0 ]] || { echo "-"; return; }
-  if [[ $(date -d "@$1" +%F) == "$TODAY" ]]; then date -d "@$1" '+%H:%M %Ss'
-  else date -d "@$1" '+%b %d %H:%M %Ss'; fi
+  if [[ $(TZ=$SHOW_TZ date -d "@$1" +%F) == "$TODAY" ]]; then TZ=$SHOW_TZ date -d "@$1" '+%-I:%M%P'
+  else TZ=$SHOW_TZ date -d "@$1" '+%b %d %-I:%M%P'; fi
 }
 fmt_took() { [[ -n $1 ]] || { echo "-"; return; }; printf '%dm %02ds' $(( $1 / 60 )) $(( $1 % 60 )); }
 birth() { local b; b=$(stat -c %W "$1" 2>/dev/null || echo 0); [[ $b =~ ^[0-9]+$ ]] && echo "$b" || echo 0; }
