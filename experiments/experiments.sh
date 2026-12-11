@@ -14,13 +14,29 @@
 #
 # To add an experiment, add a case below and its name to EXP_NAMES.
 
-EXP_NAMES="e013_n4096 e013_n8192 e013_n16384 e013_n32768 e010_steps e010_ctl_r1 e010_ctl_r2 e010_ctl_r3 e010_ctl_r4 e010_lean_r1 e010_lean_r2 e010_lean_r3 e010_lean_r4 e009_bench_off e009_bench_on e009_cal_r1 e009_cal_r2 e009_cal_r3 e009_cal_r4 e009_off_r1 e009_off_r2 e009_off_r3 e009_off_r4 e009_on_r1 e009_on_r2 e009_on_r3 e009_on_r4 e009_fromstart e008_32 e008_64 e008_128 e006pilot e006control e006treatment e007b_p1_pilot e007b_off_pilot e007b_loose_pilot e007b_strict_pilot e007b_p1 e007b_off e007b_loose e007b_strict e007pilot e007pilot3 e007pilot4 e007control e007loose e007strict e007strict3 e003 e002 e005 e004"
+EXP_NAMES="b6_mix c0_plateau c0_scratch e013_n4096 e013_n8192 e013_n16384 e013_n32768 e010_steps e010_ctl_r1 e010_ctl_r2 e010_ctl_r3 e010_ctl_r4 e010_lean_r1 e010_lean_r2 e010_lean_r3 e010_lean_r4 e009_bench_off e009_bench_on e009_cal_r1 e009_cal_r2 e009_cal_r3 e009_cal_r4 e009_off_r1 e009_off_r2 e009_off_r3 e009_off_r4 e009_on_r1 e009_on_r2 e009_on_r3 e009_on_r4 e009_fromstart e008_32 e008_64 e008_128 e006pilot e006control e006treatment e007b_p1_pilot e007b_off_pilot e007b_loose_pilot e007b_strict_pilot e007b_p1 e007b_off e007b_loose e007b_strict e007pilot e007pilot3 e007pilot4 e007control e007loose e007strict e007strict3 e003 e002 e005 e004"
 
 exp_config() {
   PREFIX= LANG_NAME=bff_noheads EXTRA_ARGS= MAX_EPOCHS=16000
   SEED_FIRST=1 SEED_LAST=20 DESC=
   CHECKPOINT_AT= LOAD_PREFIX= LOAD_EPOCH= SEEDS= BIN_NAME=main
   case "$1" in
+    # Scouts, Dec 11, 2026 (no pre-registration, no verdict).
+    # b6_mix: 50/50 mixes of two plateau soups (experiments/b6_make_starts.py,
+    # run once on the coordinator first), plain BFF, 16,384 epochs; origin of
+    # the programs scored offline with bin/soup_origin.
+    b6_mix)
+      DESC="B6 scout: 50/50 mix of two plateau soups, plain BFF, 16,384 epochs"
+      PREFIX=b6_mix_seed MAX_EPOCHS=16384 CHECKPOINT_AT=2048
+      LOAD_PREFIX=b6_start_seed LOAD_EPOCH=0 ;;
+    # c0_*: "both programs run at once" (lang bff_both; control = stock runs).
+    c0_plateau)
+      DESC="C0 scout: plateau soup continued under bff_both for 2,048 epochs"
+      LANG_NAME=bff_both PREFIX=c0_plateau_seed MAX_EPOCHS=18048 CHECKPOINT_AT=512
+      LOAD_PREFIX=e007c_p1_seed LOAD_EPOCH=16000 ;;
+    c0_scratch)
+      DESC="C0 scout: bff_both from a random soup, 16,000 epochs"
+      LANG_NAME=bff_both PREFIX=c0_scratch_seed MAX_EPOCHS=16000 CHECKPOINT_AT=8000 ;;
     # E013 drift test (Dec 11, 2026): plateau soups 2, 12, 15 cut down to N
     # programs (experiments/e013_make_starts.py, run once on the coordinator
     # BEFORE queueing), plain BFF with mutation off for 4N epochs, soup saved
@@ -203,6 +219,9 @@ exp_config() {
   case "$1" in
     e009_bench_*) SEEDS="2" ;;
     e009_cal_*|e009_off_*|e009_on_*) SEEDS="2 7 10 11 12 15" ;;
+    b6_mix) SEEDS="11 12 13 14 21 22 23 24 31 32 33 34" ;;
+    c0_plateau) SEEDS="2 12" ;;
+    c0_scratch) SEEDS="1 2 3 4 5" ;;
     e013_*) SEEDS="21 22 23 121 122 123 151 152 153" ;;
     e010_*) SEEDS="2 7 10 11 12 15" ;;
     e007c_*_pilot) SEEDS="2 7 10 11 12 15" ;;
