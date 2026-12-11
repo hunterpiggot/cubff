@@ -14,13 +14,24 @@
 #
 # To add an experiment, add a case below and its name to EXP_NAMES.
 
-EXP_NAMES="e010_steps e010_ctl_r1 e010_ctl_r2 e010_ctl_r3 e010_ctl_r4 e010_lean_r1 e010_lean_r2 e010_lean_r3 e010_lean_r4 e009_bench_off e009_bench_on e009_cal_r1 e009_cal_r2 e009_cal_r3 e009_cal_r4 e009_off_r1 e009_off_r2 e009_off_r3 e009_off_r4 e009_on_r1 e009_on_r2 e009_on_r3 e009_on_r4 e009_fromstart e008_32 e008_64 e008_128 e006pilot e006control e006treatment e007b_p1_pilot e007b_off_pilot e007b_loose_pilot e007b_strict_pilot e007b_p1 e007b_off e007b_loose e007b_strict e007pilot e007pilot3 e007pilot4 e007control e007loose e007strict e007strict3 e003 e002 e005 e004"
+EXP_NAMES="e013_n4096 e013_n8192 e013_n16384 e013_n32768 e010_steps e010_ctl_r1 e010_ctl_r2 e010_ctl_r3 e010_ctl_r4 e010_lean_r1 e010_lean_r2 e010_lean_r3 e010_lean_r4 e009_bench_off e009_bench_on e009_cal_r1 e009_cal_r2 e009_cal_r3 e009_cal_r4 e009_off_r1 e009_off_r2 e009_off_r3 e009_off_r4 e009_on_r1 e009_on_r2 e009_on_r3 e009_on_r4 e009_fromstart e008_32 e008_64 e008_128 e006pilot e006control e006treatment e007b_p1_pilot e007b_off_pilot e007b_loose_pilot e007b_strict_pilot e007b_p1 e007b_off e007b_loose e007b_strict e007pilot e007pilot3 e007pilot4 e007control e007loose e007strict e007strict3 e003 e002 e005 e004"
 
 exp_config() {
   PREFIX= LANG_NAME=bff_noheads EXTRA_ARGS= MAX_EPOCHS=16000
   SEED_FIRST=1 SEED_LAST=20 DESC=
   CHECKPOINT_AT= LOAD_PREFIX= LOAD_EPOCH= SEEDS= BIN_NAME=main
   case "$1" in
+    # E013 drift test (Dec 11, 2026): plateau soups 2, 12, 15 cut down to N
+    # programs (experiments/e013_make_starts.py, run once on the coordinator
+    # BEFORE queueing), plain BFF with mutation off for 4N epochs, soup saved
+    # every N/4 epochs. Scored offline: experiments/e013_score.py.
+    # Seed id = 10 * soup + repeat. Queue the small sizes first.
+    e013_n4096|e013_n8192|e013_n16384|e013_n32768)
+      e013_n=${1#e013_n}
+      DESC="E013 drift test: soup cut to $e013_n programs, no mutation, $(( 4 * e013_n )) epochs"
+      PREFIX=${1}_seed EXTRA_ARGS="--num $e013_n --mutation_prob 0"
+      MAX_EPOCHS=$(( 4 * e013_n )) CHECKPOINT_AT=$(( e013_n / 4 ))
+      LOAD_PREFIX=e013_start_n${e013_n}_seed LOAD_EPOCH=0 ;;
     # E010 lean seasons (signed off Dec 9, 2026). Same six saved soups and
     # the same random streams as E009's all-off runs, which are its control
     # (e009_off_rN). First e010_steps measures when copying finishes; then
@@ -192,6 +203,7 @@ exp_config() {
   case "$1" in
     e009_bench_*) SEEDS="2" ;;
     e009_cal_*|e009_off_*|e009_on_*) SEEDS="2 7 10 11 12 15" ;;
+    e013_*) SEEDS="21 22 23 121 122 123 151 152 153" ;;
     e010_*) SEEDS="2 7 10 11 12 15" ;;
     e007c_*_pilot) SEEDS="2 7 10 11 12 15" ;;
     e007c_*) SEEDS="2 7 10 11 12 15 $(seq -s ' ' 21 40)" SEED_FIRST=1 SEED_LAST=40 ;;
