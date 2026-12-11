@@ -73,14 +73,21 @@ static int Same(const uint8_t *a, const uint8_t *b) {  // aligned matches
   for (int i = 0; i < T; i++) n += a[i] == b[i];
   return n;
 }
-static int Best(const uint8_t *a, const uint8_t *b) {  // best cyclic shift
+// Best match over every cyclic shift, forwards (rev = false) or with b read
+// backwards (rev = true). Plateau replicators are near-palindromes that copy
+// in reverse, so a copy is usually the mirror image of its source.
+static int BestDir(const uint8_t *a, const uint8_t *b, bool rev) {
   int best = 0;
   for (int s = 0; s < T; s++) {
     int n = 0;
-    for (int i = 0; i < T; i++) n += a[i] == b[(i + s) % T];
+    for (int i = 0; i < T; i++)
+      n += a[i] == b[rev ? (T - 1 - i + s) % T : (i + s) % T];
     best = std::max(best, n);
   }
   return best;
+}
+static int Best(const uint8_t *a, const uint8_t *b) {
+  return std::max(BestDir(a, b, false), BestDir(a, b, true));
 }
 
 int main(int argc, char **argv) {
@@ -131,9 +138,9 @@ int main(int argc, char **argv) {
   // kind: pair = two sampled programs; self = a program and an exact copy;
   // noiseB / noiseA = sampled program first / second, random partner.
   // a, b = sample ids (-1 = random program). *_al aligned matches of 64,
-  // *_best best cyclic shift. a2/b2 = programs after the meeting.
+  // *_best best cyclic shift, forwards or mirrored; *_fwd forwards only. a2/b2 = programs after the meeting.
   fprintf(fm, "kind,a,b,ops,chg_a,chg_b,ab_best,a2a_best,b2b_best,a2b_best,"
-              "b2a_best,a2b_al,b2a_al\n");
+              "b2a_best,a2b_al,b2a_al,a2b_fwd,b2a_fwd\n");
   std::mt19937_64 rng(seed);
   auto meet = [&](const char *kind, long a, long b, const uint8_t *A,
                   const uint8_t *B) {
@@ -142,9 +149,10 @@ int main(int argc, char **argv) {
     memcpy(tape + T, B, T);
     size_t ops = Bff::Evaluate(tape, kSteps, false);
     const uint8_t *A2 = tape, *B2 = tape + T;
-    fprintf(fm, "%s,%ld,%ld,%zu,%d,%d,%d,%d,%d,%d,%d,%d,%d\n", kind, a, b, ops,
+    fprintf(fm, "%s,%ld,%ld,%zu,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n", kind, a, b, ops,
             T - Same(A, A2), T - Same(B, B2), Best(A, B), Best(A2, A),
-            Best(B2, B), Best(A2, B), Best(B2, A), Same(A2, B), Same(B2, A));
+            Best(B2, B), Best(A2, B), Best(B2, A), Same(A2, B), Same(B2, A),
+            BestDir(A2, B, false), BestDir(B2, A, false));
   };
   auto prog = [&](size_t s) { return &soup[s * stride * T]; };
   for (size_t i = 0; i < pairs; i++) {
