@@ -1,0 +1,17 @@
+# Copy to ~/.config/alife/cluster.conf on each GPU machine.
+
+# --- on alife-3050 (the coordinator: queue + results live here) ---
+NODE=3050
+COORD=local
+
+# --- on the Bazzite PC (inside the cubff distrobox; same home as the host) ---
+# NODE=pc
+# COORD=hunterpiggot@192.168.1.141
+# A running process whose command line matches this pauses the PC's worker:
+# its seed is killed and requeued, and it takes no work until the game exits.
+# Steam starts every game through "SteamLaunch AppId=...".
+# GAME_PATTERN='SteamLaunch AppId='
+
+# Optional on either machine:
+# COORD_REPO=alife/cubff        # repo on the coordinator, relative to its home
+# WORK_DIR=$HOME/alife/work     # scratch folder for this machine's runs
