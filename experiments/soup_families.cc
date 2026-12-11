@@ -3,8 +3,10 @@
 //   common_families  as the simulator logs it (running code, tied to byte
 //                    positions; counts a copier and its mirror image as two)
 //   mirror_families  the same grouping, except that a program also joins a
-//                    family when its MIRROR IMAGE's running code matches the
-//                    founder's (or the founder's mirror matches it)
+//                    family when its OFFSPRING's running code matches the
+//                    founder's (or the founder's offspring matches it). The
+//                    offspring is what the program writes over a fixed random
+//                    partner when it sits first in a meeting.
 // Plateau replicators copy in reverse, so each kind lives as two mirror forms.
 //
 // Build: g++ -std=c++17 -O3 -xc++ -I. experiments/soup_families.cc -o bin/soup_families
@@ -64,7 +66,7 @@ static bool Near(const Code &a, const Code &b) {
 }
 
 struct Stat {
-  double common = 0, eff = 0, share = 0;
+  double common = 0, eff = 0, share = 0, het = 0;
   size_t count = 0, all = 0;
 };
 
@@ -77,9 +79,11 @@ static Stat Score(const std::vector<size_t> &sizes, size_t sample) {
   for (size_t n : sizes) {
     double q = n * 1.0 / sample;
     h -= q * std::log(q);
+    s.het += q * q;
     if (n >= min_size) s.count++, in += n;
   }
   s.eff = std::exp(h);
+  s.het = 1 - s.het;  // chance that two sampled programs are different kinds
   if (in) {
     double hc = 0;
     for (size_t n : sizes)
@@ -93,7 +97,7 @@ static Stat Score(const std::vector<size_t> &sizes, size_t sample) {
 int main(int argc, char **argv) {
   printf("soup,programs,common_families,common_count,common_share,"
          "families_all,mirror_families,mirror_count,mirror_share,"
-         "mirror_families_all\n");
+         "mirror_families_all,mirror_het,epoch\n");
   for (int a = 1; a < argc; a++) {
     FILE *f = fopen(argv[a], "rb");
     if (!f) return perror(argv[a]), 1;
@@ -105,12 +109,23 @@ int main(int argc, char **argv) {
     fclose(f);
     const size_t sample = std::min(n, kSample), stride = n / sample;
     std::vector<Code> fwd(sample), rev(sample);
+    uint8_t partner[T];
+    uint64_t x = 0x9E3779B97F4A7C15ull;
+    for (int i = 0; i < T; i++) {
+      x ^= x << 13, x ^= x >> 7, x ^= x << 17;
+      partner[i] = x & 0xFF;
+    }
     for (size_t s = 0; s < sample; s++) {
       const uint8_t *p = &soup[s * stride * T];
-      uint8_t m[T];
-      for (int i = 0; i < T; i++) m[i] = p[T - 1 - i];
+      // The program's offspring: what it writes over a fixed random partner
+      // when it sits first. For a copier this is its other (mirror) form,
+      // whatever the exact geometry of the copy.
+      uint8_t tape[2 * T];
+      memcpy(tape, p, T);
+      memcpy(tape + T, partner, T);
+      Bff::Evaluate(tape, kSteps, false);
       fwd[s] = RunningCode(p);
-      rev[s] = RunningCode(m);
+      rev[s] = RunningCode(tape + T);
     }
     std::vector<size_t> f1, s1, f2, s2;
     for (size_t s = 0; s < sample; s++) {
@@ -126,9 +141,9 @@ int main(int argc, char **argv) {
       if (!placed) f2.push_back(s), s2.push_back(1);
     }
     Stat o = Score(s1, sample), m = Score(s2, sample);
-    printf("%s,%zu,%.2f,%zu,%.3f,%zu,%.2f,%zu,%.3f,%zu\n", argv[a], n,
+    printf("%s,%zu,%.2f,%zu,%.3f,%zu,%.2f,%zu,%.3f,%zu,%.4f,%zu\n", argv[a], n,
            o.common, o.count, o.share, o.all, m.common, m.count, m.share,
-           m.all);
+           m.all, m.het, header[2]);
   }
   return 0;
 }
