@@ -8,17 +8,128 @@
 #   SEED_FIRST  first seed
 #   SEED_LAST   last seed
 #   DESC        one line: what it tests
+#   BIN_NAME    simulator in bin/ to pin (default main; main_t32 / main_t128
+#               are the 32- and 128-byte builds: make TAPE_SIZE=32 etc.)
 # and returns 1 for an unknown name.
 #
 # To add an experiment, add a case below and its name to EXP_NAMES.
 
-EXP_NAMES="e006pilot e006control e006treatment e007b_p1_pilot e007b_off_pilot e007b_loose_pilot e007b_strict_pilot e007b_p1 e007b_off e007b_loose e007b_strict e007pilot e007pilot3 e007pilot4 e007control e007loose e007strict e007strict3 e003 e002 e005 e004"
+EXP_NAMES="b6_nomut b6_mix c0_plateau c0_scratch e013_n4096 e013_n8192 e013_n16384 e013_n32768 e010_steps e010_ctl_r1 e010_ctl_r2 e010_ctl_r3 e010_ctl_r4 e010_lean_r1 e010_lean_r2 e010_lean_r3 e010_lean_r4 e009_bench_off e009_bench_on e009_cal_r1 e009_cal_r2 e009_cal_r3 e009_cal_r4 e009_off_r1 e009_off_r2 e009_off_r3 e009_off_r4 e009_on_r1 e009_on_r2 e009_on_r3 e009_on_r4 e009_fromstart e008_32 e008_64 e008_128 e006pilot e006control e006treatment e007b_p1_pilot e007b_off_pilot e007b_loose_pilot e007b_strict_pilot e007b_p1 e007b_off e007b_loose e007b_strict e007pilot e007pilot3 e007pilot4 e007control e007loose e007strict e007strict3 e003 e002 e005 e004"
 
 exp_config() {
   PREFIX= LANG_NAME=bff_noheads EXTRA_ARGS= MAX_EPOCHS=16000
   SEED_FIRST=1 SEED_LAST=20 DESC=
-  CHECKPOINT_AT= LOAD_PREFIX= LOAD_EPOCH= SEEDS=
+  CHECKPOINT_AT= LOAD_PREFIX= LOAD_EPOCH= SEEDS= BIN_NAME=main
   case "$1" in
+    # Scouts, Dec 11, 2026 (no pre-registration, no verdict).
+    # b6_mix: 50/50 mixes of two plateau soups (experiments/b6_make_starts.py,
+    # run once on the coordinator first), plain BFF, 16,384 epochs; origin of
+    # the programs scored offline with bin/soup_origin.
+    b6_mix)
+      DESC="B6 scout: 50/50 mix of two plateau soups, plain BFF, 16,384 epochs"
+      PREFIX=b6_mix_seed MAX_EPOCHS=16384 CHECKPOINT_AT=2048
+      LOAD_PREFIX=b6_start_seed LOAD_EPOCH=0 ;;
+    # b6_nomut: the same mixed starting soups with mutation off, 2 per pair,
+    # to see whether the between-soup advantage needs mutation.
+    b6_nomut)
+      DESC="B6 scout: 50/50 soup mixes, mutation off, 16,384 epochs"
+      PREFIX=b6_nomut_seed EXTRA_ARGS="--mutation_prob 0" MAX_EPOCHS=16384 CHECKPOINT_AT=2048
+      LOAD_PREFIX=b6_start_seed LOAD_EPOCH=0 ;;
+    # c0_*: "both programs run at once" (lang bff_both; control = stock runs).
+    c0_plateau)
+      DESC="C0 scout: plateau soup continued under bff_both for 2,048 epochs"
+      LANG_NAME=bff_both PREFIX=c0_plateau_seed MAX_EPOCHS=18048 CHECKPOINT_AT=512
+      LOAD_PREFIX=e007c_p1_seed LOAD_EPOCH=16000 ;;
+    c0_scratch)
+      DESC="C0 scout: bff_both from a random soup, 16,000 epochs"
+      LANG_NAME=bff_both PREFIX=c0_scratch_seed MAX_EPOCHS=16000 CHECKPOINT_AT=8000 ;;
+    # E013 drift test (Dec 11, 2026): plateau soups 2, 12, 15 cut down to N
+    # programs (experiments/e013_make_starts.py, run once on the coordinator
+    # BEFORE queueing), plain BFF with mutation off for 4N epochs, soup saved
+    # every N/4 epochs. Scored offline: experiments/e013_score.py.
+    # Seed id = 10 * soup + repeat. Queue the small sizes first.
+    e013_n4096|e013_n8192|e013_n16384|e013_n32768)
+      e013_n=${1#e013_n}
+      DESC="E013 drift test: soup cut to $e013_n programs, no mutation, $(( 4 * e013_n )) epochs"
+      PREFIX=${1}_seed EXTRA_ARGS="--num $e013_n --mutation_prob 0"
+      MAX_EPOCHS=$(( 4 * e013_n )) CHECKPOINT_AT=$(( e013_n / 4 ))
+      LOAD_PREFIX=e013_start_n${e013_n}_seed LOAD_EPOCH=0 ;;
+    # E010 lean seasons (signed off Dec 9, 2026). Same six saved soups and
+    # the same random streams as E009's all-off runs, which are its control
+    # (e009_off_rN). First e010_steps measures when copying finishes; then
+    # experiments/e010_steps.sh prints the lean budget, which goes into
+    # E010_LEAN for the main runs. Seasons: 2,000 epochs lean, 2,000 normal,
+    # from epoch 16,000, so every run ends on a normal season.
+    e010_steps)
+      DESC="E010 step-use measurement: plain soup, 64 epochs, histogram of the last cross-program write"
+      LANG_NAME=bff_absorb PREFIX=e010_steps_seed
+      EXTRA_ARGS="--absorb_stats --step_stats --stream 1"
+      MAX_EPOCHS=16064 LOAD_PREFIX=e007c_p1_seed LOAD_EPOCH=16000 ;;
+    e010_lean_r[1-4])
+      # Budget: E010_LEAN, else the file experiments/e010_steps.sh wrote.
+      e010_lean=${E010_LEAN:-$(cat "${RUN_DIR:-$HOME/alife/runs}/e010_lean_budget" 2>/dev/null || true)}
+      DESC="E010 treatment (lean seasons, budget ${e010_lean:-NOT SET}) to epoch 48,000, repeat ${1#e010_lean_r}"
+      LANG_NAME=bff_absorb PREFIX=e010_lean_r${1#e010_lean_r}_seed
+      EXTRA_ARGS="--absorb_stats --stream ${1#e010_lean_r} --lean_budget ${e010_lean:-RUN_E010_STEPS_FIRST} --season_len 2000 --season_start 16000"
+      MAX_EPOCHS=48000 LOAD_PREFIX=e007c_p1_seed LOAD_EPOCH=16000 CHECKPOINT_AT=16000 ;;
+    # E010 control, rerun (deviation, Dec 10): same settings and streams as
+    # e009_off_rN, so the old columns must match those logs byte for byte,
+    # plus the common_families columns and saved soups (every 16,000 epochs,
+    # so 32,000 and 48,000 are kept).
+    e010_ctl_r[1-4])
+      DESC="E010 control (plain soup, = e009_off_r${1#e010_ctl_r} rerun with common_families) to epoch 48,000"
+      LANG_NAME=bff_absorb PREFIX=e010_ctl_r${1#e010_ctl_r}_seed
+      EXTRA_ARGS="--absorb_stats --stream ${1#e010_ctl_r}"
+      MAX_EPOCHS=48000 LOAD_PREFIX=e007c_p1_seed LOAD_EPOCH=16000 CHECKPOINT_AT=16000 ;;
+    # E009 absorb (pre-registered and signed off Dec 8, 2026). Starts from
+    # E007's saved plain-BFF soups at epoch 16,000 (seeds 2 7 10 11 12 15);
+    # each repeat rN is a different random stream (--stream N), the same for
+    # both arms, so off and on runs are paired. Order: benchmark, then
+    # calibration gate (all-off, 1,000 epochs; must pass before any all-on
+    # run is queued), then the main arms to epoch 48,000 (32,000 after the
+    # split), then the exploratory arm. --absorb_stats adds one log row for
+    # the starting soup. bff_absorb is in the stock build (bin/main).
+    e009_bench_off)
+      DESC="E009 speed benchmark: all-off, seed 2, 1,000 epochs, no stats"
+      LANG_NAME=bff_absorb PREFIX=e009_bench_off_seed EXTRA_ARGS="--stream 1"
+      MAX_EPOCHS=17000 LOAD_PREFIX=e007c_p1_seed LOAD_EPOCH=16000 ;;
+    e009_bench_on)
+      DESC="E009 speed benchmark: all-on, seed 2, 1,000 epochs, no stats (not scored)"
+      LANG_NAME=bff_absorb PREFIX=e009_bench_on_seed EXTRA_ARGS="--absorb --stream 1 --max_len ${E009_MAX_LEN:-512}"
+      MAX_EPOCHS=17000 LOAD_PREFIX=e007c_p1_seed LOAD_EPOCH=16000 ;;
+    e009_cal_r[1-4])
+      DESC="E009 calibration gate: all-off, 1,000 epochs, repeat ${1#e009_cal_r}"
+      LANG_NAME=bff_absorb PREFIX=e009_cal_r${1#e009_cal_r}_seed
+      EXTRA_ARGS="--absorb_stats --stream ${1#e009_cal_r}"
+      MAX_EPOCHS=17000 LOAD_PREFIX=e007c_p1_seed LOAD_EPOCH=16000 ;;
+    e009_off_r[1-4])
+      DESC="E009 control (all-off) to epoch 48,000, repeat ${1#e009_off_r}"
+      LANG_NAME=bff_absorb PREFIX=e009_off_r${1#e009_off_r}_seed
+      EXTRA_ARGS="--absorb_stats --stream ${1#e009_off_r}"
+      MAX_EPOCHS=48000 LOAD_PREFIX=e007c_p1_seed LOAD_EPOCH=16000 ;;
+    e009_on_r[1-4])
+      DESC="E009 treatment (absorb, insert, delete on) to epoch 48,000, repeat ${1#e009_on_r}"
+      LANG_NAME=bff_absorb PREFIX=e009_on_r${1#e009_on_r}_seed
+      EXTRA_ARGS="--absorb --absorb_stats --stream ${1#e009_on_r} --max_len ${E009_MAX_LEN:-512}"
+      MAX_EPOCHS=48000 LOAD_PREFIX=e007c_p1_seed LOAD_EPOCH=16000 ;;
+    e009_fromstart)
+      DESC="E009 exploratory: all-on from epoch 1, 32,000 epochs (no verdict)"
+      LANG_NAME=bff_absorb PREFIX=e009_fromstart_seed
+      EXTRA_ARGS="--absorb --absorb_stats --max_len ${E009_MAX_LEN:-512}"
+      MAX_EPOCHS=32000 ;;
+    # E008 room test: plain BFF with 32-, 64- and 128-byte programs, 24,000
+    # epochs, running-code and byte-ruler families logged every 64 epochs.
+    # Seeds 1-20; top-up seeds 21-30 only if an arm has < 6 counted seeds
+    # (run with FIRST=21 LAST=30). 32 and 128 need their own builds.
+    e008_32)
+      DESC="E008 room test, 32-byte programs (bin/main_t32)"
+      PREFIX=e008_32_seed EXTRA_ARGS="--room_stats" MAX_EPOCHS=24000 BIN_NAME=main_t32 ;;
+    e008_64)
+      DESC="E008 room test, 64-byte programs (control, stock length)"
+      PREFIX=e008_64_seed EXTRA_ARGS="--room_stats" MAX_EPOCHS=24000 ;;
+    e008_128)
+      DESC="E008 room test, 128-byte programs (bin/main_t128)"
+      PREFIX=e008_128_seed EXTRA_ARGS="--room_stats" MAX_EPOCHS=24000 BIN_NAME=main_t128 ;;
     e006pilot)
       DESC="E006 pilot: treatment settings, seeds 101-105, judged on takeover only"
       LANG_NAME=bff_fuel PREFIX=e006_pilot_seed SEED_FIRST=101 SEED_LAST=105
@@ -112,6 +223,14 @@ exp_config() {
   esac
   # FIRST / LAST in the environment still override the seed range, as before.
   case "$1" in
+    e009_bench_*) SEEDS="2" ;;
+    e009_cal_*|e009_off_*|e009_on_*) SEEDS="2 7 10 11 12 15" ;;
+    b6_nomut) SEEDS="11 12 21 22 31 32" ;;
+    b6_mix) SEEDS="11 12 13 14 21 22 23 24 31 32 33 34" ;;
+    c0_plateau) SEEDS="2 12" ;;
+    c0_scratch) SEEDS="1 2 3 4 5" ;;
+    e013_*) SEEDS="21 22 23 121 122 123 151 152 153" ;;
+    e010_*) SEEDS="2 7 10 11 12 15" ;;
     e007c_*_pilot) SEEDS="2 7 10 11 12 15" ;;
     e007c_*) SEEDS="2 7 10 11 12 15 $(seq -s ' ' 21 40)" SEED_FIRST=1 SEED_LAST=40 ;;
     e007b_*_pilot) SEED_LAST=12 ;;

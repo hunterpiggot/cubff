@@ -52,7 +52,17 @@ __device__ __host__
   return "\x1b[0;38:5:35;48:5:232m";
 }
 
-constexpr int kSingleTapeSize = 64;
+// Program length in bytes. Build with TAPE_SIZE=N (make) to change it; the
+// default build is 64, as in stock CuBFF. Heads and the program counter wrap
+// with a bit mask (2 * size - 1), so only powers of two work, and the
+// fingerprint and family code is written for at most 128.
+#ifndef CUBFF_TAPE_SIZE
+#define CUBFF_TAPE_SIZE 64
+#endif
+constexpr int kSingleTapeSize = CUBFF_TAPE_SIZE;
+static_assert(kSingleTapeSize >= 8 && kSingleTapeSize <= 128 &&
+                  (kSingleTapeSize & (kSingleTapeSize - 1)) == 0,
+              "TAPE_SIZE must be a power of two from 8 to 128");
 constexpr int kSelfrepThreshold = 5;
 
 struct SimulationParams {
@@ -82,6 +92,26 @@ struct SimulationParams {
   // A program's body is its first kSingleTapeSize - 2 bytes; byte 62 is read
   // as its key and byte 63 as its lock.
   bool lock_stats = false;
+  // Log running-code families and byte-ruler families at every callback
+  // (BFF languages only; E008 room test).
+  bool room_stats = false;
+  // E009 absorb (bff_absorb only). absorb_on switches on the absorb, insert
+  // and delete instructions; off, bff_absorb is stock bff_noheads. max_len is
+  // the longest a program may grow. absorb_stats logs the E009 measures.
+  // stream != 0 gives a different random stream for the same seed (repeats
+  // that start from the same saved soup).
+  bool absorb_on = false;
+  size_t max_len = 512;
+  bool absorb_stats = false;
+  size_t stream = 0;
+  // E010 lean seasons (bff_absorb only). lean_budget != 0: from epoch
+  // season_start on, seasons of season_len epochs alternate between
+  // lean_budget steps per meeting (first) and the stock 8,192. step_stats
+  // adds a histogram of when the last cross-program write lands.
+  size_t lean_budget = 0;
+  size_t season_len = 2000;
+  size_t season_start = 0;
+  bool step_stats = false;
 };
 
 struct SimulationState {
@@ -122,6 +152,42 @@ struct SimulationState {
   float top_key_share = 0;
   size_t body_families = 0;    // families of near-copies each holding >= 1%
   float top_family_share = 0;  // share held by the largest family
+  // Filled only when params.room_stats is set. All counts are over a sample
+  // of kFamilySample programs; a family must hold >= 1% of the sample.
+  size_t run_families = 0;     // groups with identical running code
+  float top_run_share = 0;     // share held by the largest of them
+  float empty_run_share = 0;   // share in which no command ran (that group
+                               // is one of run_families if it holds >= 1%)
+  size_t ruler_families = 0;   // near-copies, ruler = 25% of program length
+  float top_ruler_share = 0;
+  size_t fixed16_families = 0; // near-copies, fixed 16-byte ruler
+  float top_fixed16_share = 0;
+  // Filled only when params.absorb_stats is set (bff_absorb, E009). Sample
+  // measures use kFamilySample programs, each run alone.
+  double eff_families = 0;       // exp(Shannon entropy) of family shares,
+                                 // families = running code within 25%
+  size_t families_all = 0;       // number of those families, any size
+  double common_families = 0;   // exp(Shannon) over families >= 1% of
+                                 // sample, shares among themselves
+  size_t common_count = 0;
+  float common_share = 0;
+  float top_family25_share = 0;  // share held by the largest of them
+  size_t run_families_exact = 0; // identical running code, >= 1% (E008-style)
+  float multi_part_share = 0;    // sampled programs that are fused and run
+                                 // code in more than one original part
+  float sample_fused_share = 0;  // sampled programs that are fused
+  float fused_share = 0;         // all programs that are fused
+  float len_mean = 0;
+  size_t len_max = 0;
+  float share_over64 = 0;
+  size_t absorbs = 0;            // since the last log row
+  size_t inserts = 0;
+  size_t deletes = 0;
+  size_t junction_overflow = 0;  // junctions dropped (more than 15 parts)
+  // E010 (--step_stats): meetings since the last log row by step of the
+  // last write from one program into the other; [b] = steps 2^b to
+  // 2^(b+1)-1, [14] = meetings with no such write.
+  size_t step_hist[15] = {};
 };
 
 struct LanguageInterface {
