@@ -14,7 +14,7 @@
 #
 # To add an experiment, add a case below and its name to EXP_NAMES.
 
-EXP_NAMES="b7_invade b7_time b7_pairs b7_pairs2 b6_nomut b6_mix c0_plateau c0_scratch e013_n4096 e013_n8192 e013_n16384 e013_n32768 e010_steps e010_ctl_r1 e010_ctl_r2 e010_ctl_r3 e010_ctl_r4 e010_lean_r1 e010_lean_r2 e010_lean_r3 e010_lean_r4 e009_bench_off e009_bench_on e009_cal_r1 e009_cal_r2 e009_cal_r3 e009_cal_r4 e009_off_r1 e009_off_r2 e009_off_r3 e009_off_r4 e009_on_r1 e009_on_r2 e009_on_r3 e009_on_r4 e009_fromstart e008_32 e008_64 e008_128 e006pilot e006control e006treatment e007b_p1_pilot e007b_off_pilot e007b_loose_pilot e007b_strict_pilot e007b_p1 e007b_off e007b_loose e007b_strict e007pilot e007pilot3 e007pilot4 e007control e007loose e007strict e007strict3 e003 e002 e005 e004"
+EXP_NAMES="soups_21_60 b7_invade b7_time b7_pairs b7_pairs2 b6_nomut b6_mix c0_plateau c0_scratch e013_n4096 e013_n8192 e013_n16384 e013_n32768 e010_steps e010_ctl_r1 e010_ctl_r2 e010_ctl_r3 e010_ctl_r4 e010_lean_r1 e010_lean_r2 e010_lean_r3 e010_lean_r4 e009_bench_off e009_bench_on e009_cal_r1 e009_cal_r2 e009_cal_r3 e009_cal_r4 e009_off_r1 e009_off_r2 e009_off_r3 e009_off_r4 e009_on_r1 e009_on_r2 e009_on_r3 e009_on_r4 e009_fromstart e008_32 e008_64 e008_128 e006pilot e006control e006treatment e007b_p1_pilot e007b_off_pilot e007b_loose_pilot e007b_strict_pilot e007b_p1 e007b_off e007b_loose e007b_strict e007pilot e007pilot3 e007pilot4 e007control e007loose e007strict e007strict3 e003 e002 e005 e004"
 
 exp_config() {
   PREFIX= LANG_NAME=bff_noheads EXTRA_ARGS= MAX_EPOCHS=16000
@@ -29,6 +29,12 @@ exp_config() {
       DESC="B6 scout: 50/50 mix of two plateau soups, plain BFF, 16,384 epochs"
       PREFIX=b6_mix_seed MAX_EPOCHS=16384 CHECKPOINT_AT=2048
       LOAD_PREFIX=b6_start_seed LOAD_EPOCH=0 ;;
+    # More mature soups for a round-robin mixing trial (Dec 11): the e007c_p1
+    # settings on seeds 21-60, same log/soup names, soup saved at 16,000.
+    soups_21_60)
+      DESC="Plain BFF (always-open lock) seeds 21-60 to epoch 16,000, soup saved: more plateau soups"
+      LANG_NAME=bff_lock8 PREFIX=e007c_p1_seed EXTRA_ARGS="--lock_stats"
+      MAX_EPOCHS=16000 CHECKPOINT_AT=16000 ;;
     # b7_*: mixing scouts, round 2 (experiments/b7_make_starts.py on the
     # coordinator first; score with experiments/b7_score.py).
     b7_invade|b7_time|b7_pairs|b7_pairs2)
@@ -231,6 +237,7 @@ exp_config() {
   case "$1" in
     e009_bench_*) SEEDS="2" ;;
     e009_cal_*|e009_off_*|e009_on_*) SEEDS="2 7 10 11 12 15" ;;
+    soups_21_60) SEEDS="$(seq -s ' ' 21 60)" ;;
     b7_invade) SEEDS="101 102 103 104 105 106" ;;
     b7_time) SEEDS="111 112 113 114 115 116" ;;
     b7_pairs) SEEDS="$(seq -s ' ' 201 2 229)" ;;   # first repeat of each pair
