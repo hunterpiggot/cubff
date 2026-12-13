@@ -14,7 +14,7 @@
 #
 # To add an experiment, add a case below and its name to EXP_NAMES.
 
-EXP_NAMES="b8_mut0 b8_mut025 b8_mut05 b8_mut2 b8_mut4 b8_top soups_21_60 b7_invade b7_time b7_pairs b7_pairs2 b6_nomut b6_mix c0_plateau c0_scratch e013_n4096 e013_n8192 e013_n16384 e013_n32768 e010_steps e010_ctl_r1 e010_ctl_r2 e010_ctl_r3 e010_ctl_r4 e010_lean_r1 e010_lean_r2 e010_lean_r3 e010_lean_r4 e009_bench_off e009_bench_on e009_cal_r1 e009_cal_r2 e009_cal_r3 e009_cal_r4 e009_off_r1 e009_off_r2 e009_off_r3 e009_off_r4 e009_on_r1 e009_on_r2 e009_on_r3 e009_on_r4 e009_fromstart e008_32 e008_64 e008_128 e006pilot e006control e006treatment e007b_p1_pilot e007b_off_pilot e007b_loose_pilot e007b_strict_pilot e007b_p1 e007b_off e007b_loose e007b_strict e007pilot e007pilot3 e007pilot4 e007control e007loose e007strict e007strict3 e003 e002 e005 e004"
+EXP_NAMES="b9_mut0 b9_mut05 b9_mut2 b9_mut4 b8_mut0 b8_mut025 b8_mut05 b8_mut2 b8_mut4 b8_top soups_21_60 b7_invade b7_time b7_pairs b7_pairs2 b6_nomut b6_mix c0_plateau c0_scratch e013_n4096 e013_n8192 e013_n16384 e013_n32768 e010_steps e010_ctl_r1 e010_ctl_r2 e010_ctl_r3 e010_ctl_r4 e010_lean_r1 e010_lean_r2 e010_lean_r3 e010_lean_r4 e009_bench_off e009_bench_on e009_cal_r1 e009_cal_r2 e009_cal_r3 e009_cal_r4 e009_off_r1 e009_off_r2 e009_off_r3 e009_off_r4 e009_on_r1 e009_on_r2 e009_on_r3 e009_on_r4 e009_fromstart e008_32 e008_64 e008_128 e006pilot e006control e006treatment e007b_p1_pilot e007b_off_pilot e007b_loose_pilot e007b_strict_pilot e007b_p1 e007b_off e007b_loose e007b_strict e007pilot e007pilot3 e007pilot4 e007control e007loose e007strict e007strict3 e003 e002 e005 e004"
 
 exp_config() {
   PREFIX= LANG_NAME=bff_noheads EXTRA_ARGS= MAX_EPOCHS=16000
@@ -41,16 +41,18 @@ exp_config() {
     # Mutation ladder: pairs 12 vs 15 and 10 vs 11 (E010 ctl r1 soups at 48k,
     # 50/50) at 0, 1/4, 1/2, 2 and 4 times the normal mutation rate
     # (normal = 1/4096 per byte). b8_top: more repeats of 2 vs 7 (normal rate).
-    b8_mut0|b8_mut025|b8_mut05|b8_mut2|b8_mut4|b8_top)
-      DESC="B8 scout (${1#b8_}): mixed plateau soups, plain BFF, 16,384 epochs"
+    # b9_*: same as B8 on new pairs (Dec 13): 15 vs 11 (robustness nearly
+    # equal, yet 15 wins), 2 vs 12 (large robustness gap), and 2 vs 7 at 2x.
+    b8_mut0|b8_mut025|b8_mut05|b8_mut2|b8_mut4|b8_top|b9_mut0|b9_mut05|b9_mut2|b9_mut4)
+      DESC="${1%%_*} scout (${1#*_}): mixed plateau soups, plain BFF, 16,384 epochs"
       PREFIX=b8_mix_seed MAX_EPOCHS=16384 CHECKPOINT_AT=2048
       LOAD_PREFIX=b8_start_seed LOAD_EPOCH=0
       case "$1" in
-        b8_mut0) EXTRA_ARGS="--mutation_prob 0" ;;
+        b8_mut0|b9_mut0) EXTRA_ARGS="--mutation_prob 0" ;;
         b8_mut025) EXTRA_ARGS="--mutation_prob 0.00006103515625" ;;
-        b8_mut05) EXTRA_ARGS="--mutation_prob 0.0001220703125" ;;
-        b8_mut2) EXTRA_ARGS="--mutation_prob 0.00048828125" ;;
-        b8_mut4) EXTRA_ARGS="--mutation_prob 0.0009765625" ;;
+        b8_mut05|b9_mut05) EXTRA_ARGS="--mutation_prob 0.0001220703125" ;;
+        b8_mut2|b9_mut2) EXTRA_ARGS="--mutation_prob 0.00048828125" ;;
+        b8_mut4|b9_mut4) EXTRA_ARGS="--mutation_prob 0.0009765625" ;;
       esac ;;
     # b7_*: mixing scouts, round 2 (experiments/b7_make_starts.py on the
     # coordinator first; score with experiments/b7_score.py).
@@ -255,6 +257,10 @@ exp_config() {
     e009_bench_*) SEEDS="2" ;;
     e009_cal_*|e009_off_*|e009_on_*) SEEDS="2 7 10 11 12 15" ;;
     soups_21_60) SEEDS="$(seq -s ' ' 21 60)" ;;
+    b9_mut0) SEEDS="401 402 403 404" ;;
+    b9_mut05) SEEDS="411 412 413 414" ;;
+    b9_mut2) SEEDS="421 422 423 424 441 442 443 444" ;;
+    b9_mut4) SEEDS="431 432 433 434" ;;
     b8_mut0) SEEDS="301 302 303 304" ;;
     b8_mut025) SEEDS="311 312 313 314" ;;
     b8_mut05) SEEDS="321 322 323 324" ;;
