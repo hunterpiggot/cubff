@@ -450,6 +450,53 @@ struct Bff {
 
     return i - nskip;
   }
+
+#ifndef BFF_CUSTOM_LOGIC
+  // Hidden origin tag. Runs exactly like Evaluate (the same EvaluateOne on
+  // the same tape, so the tape ends byte-for-byte the same) and also keeps a
+  // shadow tape `tags` with one origin label per tape byte. The labels never
+  // touch the tape. A copy command copies the label along with the byte;
+  // every other command (including + and -) leaves labels where they are.
+  static __device__ size_t EvaluateTagged(uint8_t *tape, uint8_t *tags,
+                                          size_t stepcount) {
+    size_t nskip = 0;
+
+    int pos = 0;
+    int head0_pos = 0;
+    int head1_pos = 0;
+
+    InitialState(tape, head0_pos, head1_pos, pos);
+
+    size_t i = 0;
+    for (; i < stepcount; i++) {
+      head0_pos = head0_pos & (2 * kSingleTapeSize - 1);
+      head1_pos = head1_pos & (2 * kSingleTapeSize - 1);
+      // Copy commands do not move the heads, so these are the positions
+      // EvaluateOne copies between.
+      const BffOp kind = GetOpKind(tape[pos]);
+      const int h0 = head0_pos, h1 = head1_pos;
+      if (!EvaluateOne(tape, head0_pos, head1_pos, pos)) {
+        nskip++;
+      }
+      if (kind == BffOp::kCopy01) {
+        tags[h1] = tags[h0];
+      } else if (kind == BffOp::kCopy10) {
+        tags[h0] = tags[h1];
+      }
+      if (pos < 0) {
+        i++;
+        break;
+      }
+      pos++;
+      if (pos >= 2 * kSingleTapeSize) {
+        i++;
+        break;
+      }
+    }
+
+    return i - nskip;
+  }
+#endif
 };
 
 REGISTER(Bff);

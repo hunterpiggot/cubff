@@ -95,6 +95,9 @@ for seed in $(seq "$FIRST" "$LAST"); do
       continue
     fi
     more_args+=(--load "$ckpt")
+    # Soup mixing: hidden origin tags next to the starting soup are followed
+    # (experiments/mix_starts.py writes them).
+    [[ -f "${ckpt%.dat}.tag" ]] && more_args+=(--origin_tags "${ckpt%.dat}.tag")
   fi
   echo "[seed $seed] starting at $(date '+%Y-%m-%d %H:%M:%S')"
   start=$(date +%s)

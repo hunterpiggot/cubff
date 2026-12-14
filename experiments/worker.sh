@@ -54,6 +54,12 @@ fetch_inputs() {  # binary and starting soup for the claimed seed (spec loaded)
       mkdir -p "$(dirname "$RUNW/$ck")"
       cx send "$ck" > "$RUNW/$ck.tmp" && mv "$RUNW/$ck.tmp" "$RUNW/$ck"
     fi
+    # Origin tags of a mixed starting soup, if the coordinator has them.
+    if [[ ! -s $RUNW/${ck%.dat}.tag ]] && cx send "${ck%.dat}.tag" > "$RUNW/${ck%.dat}.tag.tmp" 2> /dev/null; then
+      mv "$RUNW/${ck%.dat}.tag.tmp" "$RUNW/${ck%.dat}.tag"
+    else
+      rm -f "$RUNW/${ck%.dat}.tag.tmp"
+    fi
     cx send "$LOAD_PREFIX$SEED.csv" > "$RUNW/$LOAD_PREFIX$SEED.csv.tmp" && mv "$RUNW/$LOAD_PREFIX$SEED.csv.tmp" "$RUNW/$LOAD_PREFIX$SEED.csv"
   fi
 }
