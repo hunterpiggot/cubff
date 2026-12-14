@@ -32,6 +32,13 @@ exp_config() {
     # each, normal mutation, 16,384 epochs, hidden origin tags on.
     # Start soups: experiments/rr_make_starts.py on the coordinator first.
     # Score: experiments/origin_score.py ~/alife/runs rr_mix_seed
+    # Pre-registered scoring (agreed with Hunter Dec 13, before any result):
+    # winner = larger tagged program share at 16,384; a pair is decided if the
+    # winner holds >= 75%. Predictor = census score_pct (rival: m_fertile),
+    # PAIRS=2M SEED=1. PRIMARY test = the 42 pairs where both soups score
+    # >= 90% (2 12 15 41 42 50 52 54 55 56); all 105 pairs = secondary.
+    # Supported if the hit rate on decided pairs beats 50% (one-sided binomial
+    # p < 0.01), refuted if <= 50%, otherwise inconclusive.
     rr_mix)
       DESC="E014 round-robin: 50/50 mix of two 16k soups, plain BFF, 16,384 epochs, origin tags"
       PREFIX=rr_mix_seed MAX_EPOCHS=16384 CHECKPOINT_AT=2048
