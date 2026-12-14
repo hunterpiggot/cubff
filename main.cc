@@ -221,6 +221,11 @@ FLAG(double, fuel_pull, 1.0,
 FLAG(bool, lock_stats, false,
      "log body-type, key and lock statistics (any language; byte 62 is read "
      "as the key and byte 63 as the lock)");
+FLAG(std::optional<std::string>, origin_tags, std::nullopt,
+     "hidden origin tags for soup mixing: a .tag file (written by "
+     "experiments/mix_starts.py) labelling every byte of the --load soup as "
+     "origin A or B. Labels follow copies, never change the soup, are logged "
+     "and are saved as .tag next to each checkpoint (BFF languages)");
 FLAG(bool, fuel_stats, false,
      "log copy counts and program-type counts (bff_fuel only)");
 FLAG(std::optional<size_t>, stopping_selfrep_count, std::nullopt,
@@ -267,6 +272,15 @@ int main(int argc, char **argv) {
       fprintf(stderr, "lock_stats and fuel_stats cannot be combined\n");
       return 1;
     }
+  }
+  params.origin_tags = GetFlag(FLAGS_origin_tags);
+  if (params.origin_tags.has_value() &&
+      (!params.load_from.has_value() || params.lock_stats ||
+       params.fuel_stats || params.eval_selfrep ||
+       params.reset_interval.has_value())) {
+    fprintf(stderr, "origin_tags needs --load and cannot be combined with "
+                    "lock_stats, fuel_stats, eval_selfrep or reset_interval\n");
+    return 1;
   }
   params.save_to = GetFlag(FLAGS_checkpoint_dir);
   params.save_interval = GetFlag(FLAGS_save_interval);
@@ -388,7 +402,10 @@ int main(int argc, char **argv) {
         fprintf(logfile,
                 "epoch,brotli_size,soup_size,higher_entropy,number_selfreps\n");
       } else {
-        fprintf(logfile, "epoch,brotli_size,soup_size,higher_entropy\n");
+        fprintf(logfile, "epoch,brotli_size,soup_size,higher_entropy%s\n",
+                params.origin_tags.has_value()
+                    ? ",origin_b_bytes,origin_a_progs,origin_b_progs"
+                    : "");
       }
     }
 
@@ -460,8 +477,13 @@ int main(int argc, char **argv) {
                   state.brotli_size, state.soup.size() / kSingleTapeSize,
                   state.higher_entropy, repl_count);
         } else {
-          fprintf(logfile, "%zu,%zu,%zu,%f\n", state.epoch, state.brotli_size,
+          fprintf(logfile, "%zu,%zu,%zu,%f", state.epoch, state.brotli_size,
                   state.soup.size() / kSingleTapeSize, state.higher_entropy);
+          if (params.origin_tags.has_value()) {
+            fprintf(logfile, ",%f,%f,%f", state.origin_b_bytes,
+                    state.origin_a_progs, state.origin_b_progs);
+          }
+          fprintf(logfile, "\n");
         }
         fflush(logfile);
       }

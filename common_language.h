@@ -244,6 +244,17 @@ __global__ void CountFuelDemand(const uint8_t *programs,
   IncreaseInsnCount(either, counters + 2);
 }
 
+// A language "has origin tags" if it defines EvaluateTagged (BFF languages
+// with the stock EvaluateOne). Only those can run with --origin_tags.
+template <typename Language, typename = void>
+struct HasTagged : std::false_type {};
+template <typename Language>
+struct HasTagged<Language, std::void_t<decltype(&Language::EvaluateTagged)>>
+    : std::true_type {};
+
+// `tags` (nullptr = off) is the hidden origin label of every soup byte, laid
+// out like `programs`. Labels are read and written next to the programs but
+// never change them: mutation keeps a byte's label, copies carry it.
 template <typename Language>
 __global__ void MutateAndRunPrograms(uint8_t *programs,
                                      const uint32_t *shuf_idx, size_t seed,
@@ -251,15 +262,23 @@ __global__ void MutateAndRunPrograms(uint8_t *programs,
                                      unsigned long long *insn_count,
                                      size_t num_programs, size_t num_indices,
                                      FuelEpoch fuel,
-                                     unsigned long long *fuel_counts) {
+                                     unsigned long long *fuel_counts,
+                                     uint8_t *tags) {
   size_t index = GetIndex();
   uint8_t tape[2 * kSingleTapeSize] = {};
+  uint8_t tag_tape[2 * kSingleTapeSize] = {};
   if (2 * index >= num_programs) return;
   uint32_t p1 = shuf_idx[2 * index];
   uint32_t p2 = shuf_idx[2 * index + 1];
   for (size_t i = 0; i < kSingleTapeSize; i++) {
     tape[i] = programs[p1 * kSingleTapeSize + i];
     tape[i + kSingleTapeSize] = programs[p2 * kSingleTapeSize + i];
+  }
+  if (tags) {
+    for (size_t i = 0; i < kSingleTapeSize; i++) {
+      tag_tape[i] = tags[p1 * kSingleTapeSize + i];
+      tag_tape[i + kSingleTapeSize] = tags[p2 * kSingleTapeSize + i];
+    }
   }
   for (size_t i = 0; i < 2 * kSingleTapeSize; i++) {
     uint64_t rng =
@@ -297,15 +316,24 @@ __global__ void MutateAndRunPrograms(uint8_t *programs,
     IncreaseInsnCount(npush, fuel_counts);
     IncreaseInsnCount(npull, fuel_counts + 1);
   } else {
-    if (index < num_indices) {
-      ops = Language::Evaluate(tape, 8 * 1024, debug);
-    } else {
+    if (index >= num_indices) {
       ops = 0;
+    } else if constexpr (HasTagged<Language>::value) {
+      ops = tags ? Language::EvaluateTagged(tape, tag_tape, 8 * 1024)
+                 : Language::Evaluate(tape, 8 * 1024, debug);
+    } else {
+      ops = Language::Evaluate(tape, 8 * 1024, debug);
     }
   }
   for (size_t i = 0; i < kSingleTapeSize; i++) {
     programs[p1 * kSingleTapeSize + i] = tape[i];
     programs[p2 * kSingleTapeSize + i] = tape[i + kSingleTapeSize];
+  }
+  if (tags) {
+    for (size_t i = 0; i < kSingleTapeSize; i++) {
+      tags[p1 * kSingleTapeSize + i] = tag_tape[i];
+      tags[p2 * kSingleTapeSize + i] = tag_tape[i + kSingleTapeSize];
+    }
   }
   IncreaseInsnCount(ops, insn_count);
 }
@@ -530,6 +558,31 @@ void Simulation<Language>::RunSimulation(
     programs.Write(state.soup.data(), num_programs * kSingleTapeSize);
   }
 
+  // Hidden origin tags (see EvaluateTagged). File format: the same 24-byte
+  // header as a soup save, then one bit per soup byte (bit k % 8 of byte
+  // k / 8 is the label of soup byte k; 0 = origin A, 1 = origin B).
+  std::unique_ptr<DeviceMemory<uint8_t>> tags;
+  std::vector<uint8_t> host_tags;
+  if (params.origin_tags.has_value()) {
+    if constexpr (!HasTagged<Language>::value || HasFuel<Language>::value) {
+      fprintf(stderr, "origin_tags is not supported for this language\n");
+      exit(1);
+    }
+    FILE *f = CheckFopen(params.origin_tags->c_str(), "r");
+    size_t header[3];
+    CHECK(fread(header, sizeof(size_t), 3, f) == 3);
+    CHECK(header[1] == num_programs);
+    std::vector<uint8_t> packed(num_programs * kSingleTapeSize / 8);
+    CHECK(fread(packed.data(), 1, packed.size(), f) == packed.size());
+    fclose(f);
+    host_tags.resize(num_programs * kSingleTapeSize);
+    for (size_t k = 0; k < host_tags.size(); k++) {
+      host_tags[k] = (packed[k / 8] >> (k % 8)) & 1;
+    }
+    tags = std::make_unique<DeviceMemory<uint8_t>>(host_tags.size());
+    tags->Write(host_tags.data(), host_tags.size());
+  }
+
   DeviceMemory<uint32_t> shuf_idx(num_programs);
 
   std::vector<uint32_t> &s = state.shuffle_idx;
@@ -642,7 +695,7 @@ void Simulation<Language>::RunSimulation(
     RUN((num_programs + 2 * kNumThreads - 1) / (2 * kNumThreads), kNumThreads,
         MutateAndRunPrograms<Language>, programs.Get(), shuf_idx.Get(),
         seed(epoch), params.mutation_prob, insn_count.Get(), num_programs,
-        num_indices, fuel, fuel_counts.Get());
+        num_indices, fuel, fuel_counts.Get(), tags ? tags->Get() : nullptr);
     num_runs += num_indices;
 
     if (epoch % params.callback_interval == 0) {
@@ -805,6 +858,27 @@ void Simulation<Language>::RunSimulation(
         Synchronize();
         result.Read(state.replication_per_prog.data(), num_programs);
       }
+      std::vector<uint8_t> packed_tags;
+      if (tags) {
+        tags->Read(host_tags.data(), host_tags.size());
+        Synchronize();
+        packed_tags.assign(host_tags.size() / 8, 0);
+        size_t b_bytes = 0, a_progs = 0, b_progs = 0;
+        for (size_t p = 0; p < num_programs; p++) {
+          size_t b = 0;
+          for (size_t j = 0; j < kSingleTapeSize; j++) {
+            const size_t k = p * kSingleTapeSize + j;
+            b += host_tags[k];
+            packed_tags[k / 8] |= host_tags[k] << (k % 8);
+          }
+          b_bytes += b;
+          if (2 * b < kSingleTapeSize) a_progs++;
+          if (2 * b > kSingleTapeSize) b_progs++;
+        }
+        state.origin_b_bytes = b_bytes * 1.0 / host_tags.size();
+        state.origin_a_progs = a_progs * 1.0 / num_programs;
+        state.origin_b_progs = b_progs * 1.0 / num_programs;
+      }
       if (params.save_to.has_value() && (epoch % params.save_interval == 0)) {
         std::vector<char> save_path(params.save_to->size() + 20);
         snprintf(save_path.data(), save_path.size(), "%s/%010zu.dat",
@@ -816,6 +890,16 @@ void Simulation<Language>::RunSimulation(
         fwrite(&epoch_to_save, sizeof(epoch), 1, f);
         fwrite(state.soup.data(), 1, state.soup.size(), f);
         fclose(f);
+        if (tags) {
+          snprintf(save_path.data(), save_path.size(), "%s/%010zu.tag",
+                   params.save_to->c_str(), epoch);
+          f = CheckFopen(save_path.data(), "w");
+          fwrite(&reset_index, sizeof(reset_index), 1, f);
+          fwrite(&num_programs, sizeof(num_programs), 1, f);
+          fwrite(&epoch_to_save, sizeof(epoch), 1, f);
+          fwrite(packed_tags.data(), 1, packed_tags.size(), f);
+          fclose(f);
+        }
       }
       if (callback(state)) {
         break;

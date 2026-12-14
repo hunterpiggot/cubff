@@ -82,10 +82,19 @@ struct SimulationParams {
   // A program's body is its first kSingleTapeSize - 2 bytes; byte 62 is read
   // as its key and byte 63 as its lock.
   bool lock_stats = false;
+  // Hidden origin tags (soup mixing): file with the starting label of every
+  // soup byte (0 = A, 1 = B). Labels ride along with copies but never touch
+  // the tape. Logged and saved (.tag next to each .dat) when set.
+  std::optional<std::string> origin_tags = std::nullopt;
 };
 
 struct SimulationState {
   std::vector<uint8_t> soup;
+  // Origin tags: share of soup bytes labelled B, and share of programs with
+  // a majority (more than half) of A or of B bytes.
+  float origin_b_bytes = 0;
+  float origin_a_progs = 0;
+  float origin_b_progs = 0;
   std::vector<uint32_t> shuffle_idx;
   std::array<std::array<uint8_t, 3>, 256> byte_colors;
   float elapsed_s;
