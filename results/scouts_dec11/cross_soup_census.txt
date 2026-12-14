@@ -1,0 +1,15 @@
+== soups 2 and 12: first -> second : outcome shares
+   2 first,  2 second (n=49967): unchanged 0.1%  first 98.3%  second 0.0%  both 0.0%  minor 0.3%  damage 1.3%
+   2 first, 12 second (n=50163): unchanged 0.1%  first 98.3%  second 0.0%  both 0.0%  minor 0.3%  damage 1.3%
+  12 first,  2 second (n=50043): unchanged 0.1%  first 98.0%  second 0.0%  both 0.0%  minor 0.6%  damage 1.2%
+  12 first, 12 second (n=49827): unchanged 0.3%  first 98.0%  second 0.0%  both 0.0%  minor 0.8%  damage 0.9%
+== soups 2 and 15: first -> second : outcome shares
+   2 first,  2 second (n=49967): unchanged 0.1%  first 98.3%  second 0.0%  both 0.0%  minor 0.3%  damage 1.3%
+   2 first, 15 second (n=50163): unchanged 0.1%  first 98.3%  second 0.0%  both 0.0%  minor 0.3%  damage 1.3%
+  15 first,  2 second (n=50043): unchanged 0.1%  first 98.4%  second 0.0%  both 0.0%  minor 0.2%  damage 1.3%
+  15 first, 15 second (n=49827): unchanged 0.1%  first 98.2%  second 0.0%  both 0.0%  minor 0.3%  damage 1.3%
+== soups 12 and 15: first -> second : outcome shares
+  12 first, 12 second (n=49967): unchanged 0.2%  first 98.0%  second 0.0%  both 0.0%  minor 0.9%  damage 0.9%
+  12 first, 15 second (n=50163): unchanged 0.2%  first 97.9%  second 0.0%  both 0.0%  minor 0.7%  damage 1.2%
+  15 first, 12 second (n=50043): unchanged 0.1%  first 98.4%  second 0.0%  both 0.0%  minor 0.4%  damage 1.1%
+  15 first, 15 second (n=49827): unchanged 0.1%  first 98.2%  second 0.0%  both 0.0%  minor 0.3%  damage 1.3%

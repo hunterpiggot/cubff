@@ -2,3 +2,4 @@ bin
 *.swp
 build/
 experimentlogs/*
+__pycache__/
