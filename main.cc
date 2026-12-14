@@ -221,15 +221,15 @@ FLAG(double, fuel_pull, 1.0,
 FLAG(bool, lock_stats, false,
      "log body-type, key and lock statistics (any language; byte 62 is read "
      "as the key and byte 63 as the lock)");
+FLAG(bool, fuel_stats, false,
+     "log copy counts and program-type counts (bff_fuel only)");
+FLAG(std::optional<size_t>, stopping_selfrep_count, std::nullopt,
+     "stop when that many programs appear to be self-replicators");
 FLAG(std::optional<std::string>, origin_tags, std::nullopt,
      "hidden origin tags for soup mixing: a .tag file (written by "
      "experiments/mix_starts.py) labelling every byte of the --load soup as "
      "origin A or B. Labels follow copies, never change the soup, are logged "
      "and are saved as .tag next to each checkpoint (BFF languages)");
-FLAG(bool, fuel_stats, false,
-     "log copy counts and program-type counts (bff_fuel only)");
-FLAG(std::optional<size_t>, stopping_selfrep_count, std::nullopt,
-     "stop when that many programs appear to be self-replicators");
 
 int main(int argc, char **argv) {
   flags::ParseCommandLine(argc, argv);
@@ -272,15 +272,6 @@ int main(int argc, char **argv) {
       fprintf(stderr, "lock_stats and fuel_stats cannot be combined\n");
       return 1;
     }
-  }
-  params.origin_tags = GetFlag(FLAGS_origin_tags);
-  if (params.origin_tags.has_value() &&
-      (!params.load_from.has_value() || params.lock_stats ||
-       params.fuel_stats || params.eval_selfrep ||
-       params.reset_interval.has_value())) {
-    fprintf(stderr, "origin_tags needs --load and cannot be combined with "
-                    "lock_stats, fuel_stats, eval_selfrep or reset_interval\n");
-    return 1;
   }
   params.save_to = GetFlag(FLAGS_checkpoint_dir);
   params.save_interval = GetFlag(FLAGS_save_interval);
@@ -376,6 +367,17 @@ int main(int argc, char **argv) {
   }
 
   params.callback_interval = print_interval;
+  params.origin_tags = GetFlag(FLAGS_origin_tags);
+  if (params.origin_tags.has_value() &&
+      (!params.load_from.has_value() || params.lock_stats ||
+       params.fuel_stats || params.eval_selfrep ||
+       params.reset_interval.has_value() ||
+       (GetFlag(FLAGS_lang) != "bff_noheads" && GetFlag(FLAGS_lang) != "bff"))) {
+    fprintf(stderr, "origin_tags needs --lang bff_noheads or bff and --load, "
+                    "and cannot be combined with lock_stats, fuel_stats, "
+                    "eval_selfrep or reset_interval\n");
+    return 1;
+  }
 
   auto run_flag = GetFlag(FLAGS_run);
   auto lang = GetFlag(FLAGS_lang);

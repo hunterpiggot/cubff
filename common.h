@@ -68,6 +68,10 @@ struct SimulationParams {
   bool fixed_shuffle = false;
   bool zero_init = false;
   bool eval_selfrep = false;
+  // Hidden origin tags (soup mixing): file with the starting label of every
+  // soup byte (0 = A, 1 = B). Labels ride along with copies but never touch
+  // the tape. Logged and saved (.tag next to each .dat) when set.
+  std::optional<std::string> origin_tags = std::nullopt;
   std::vector<std::vector<uint32_t>> allowed_interactions;
   // Fuel lottery (only languages that define EvaluateFuel, e.g. bff_fuel).
   // 0 = off, 1 = one shared fuel for both copy commands, 2 = one fuel each.
@@ -82,10 +86,6 @@ struct SimulationParams {
   // A program's body is its first kSingleTapeSize - 2 bytes; byte 62 is read
   // as its key and byte 63 as its lock.
   bool lock_stats = false;
-  // Hidden origin tags (soup mixing): file with the starting label of every
-  // soup byte (0 = A, 1 = B). Labels ride along with copies but never touch
-  // the tape. Logged and saved (.tag next to each .dat) when set.
-  std::optional<std::string> origin_tags = std::nullopt;
 };
 
 struct SimulationState {
