@@ -14,7 +14,7 @@
 #
 # To add an experiment, add a case below and its name to EXP_NAMES.
 
-EXP_NAMES="rr_mix rev_mix b9_mut0 b9_mut05 b9_mut2 b9_mut4 b8_mut0 b8_mut025 b8_mut05 b8_mut2 b8_mut4 b8_top soups_21_60 b7_invade b7_time b7_pairs b7_pairs2 b6_nomut b6_mix c0_plateau c0_scratch e013_n4096 e013_n8192 e013_n16384 e013_n32768 e010_steps e010_ctl_r1 e010_ctl_r2 e010_ctl_r3 e010_ctl_r4 e010_lean_r1 e010_lean_r2 e010_lean_r3 e010_lean_r4 e009_bench_off e009_bench_on e009_cal_r1 e009_cal_r2 e009_cal_r3 e009_cal_r4 e009_off_r1 e009_off_r2 e009_off_r3 e009_off_r4 e009_on_r1 e009_on_r2 e009_on_r3 e009_on_r4 e009_fromstart e008_32 e008_64 e008_128 e006pilot e006control e006treatment e007b_p1_pilot e007b_off_pilot e007b_loose_pilot e007b_strict_pilot e007b_p1 e007b_off e007b_loose e007b_strict e007pilot e007pilot3 e007pilot4 e007control e007loose e007strict e007strict3 e003 e002 e005 e004"
+EXP_NAMES="rr_rep rr_ext rr_mix rev_mix b9_mut0 b9_mut05 b9_mut2 b9_mut4 b8_mut0 b8_mut025 b8_mut05 b8_mut2 b8_mut4 b8_top soups_21_60 b7_invade b7_time b7_pairs b7_pairs2 b6_nomut b6_mix c0_plateau c0_scratch e013_n4096 e013_n8192 e013_n16384 e013_n32768 e010_steps e010_ctl_r1 e010_ctl_r2 e010_ctl_r3 e010_ctl_r4 e010_lean_r1 e010_lean_r2 e010_lean_r3 e010_lean_r4 e009_bench_off e009_bench_on e009_cal_r1 e009_cal_r2 e009_cal_r3 e009_cal_r4 e009_off_r1 e009_off_r2 e009_off_r3 e009_off_r4 e009_on_r1 e009_on_r2 e009_on_r3 e009_on_r4 e009_fromstart e008_32 e008_64 e008_128 e006pilot e006control e006treatment e007b_p1_pilot e007b_off_pilot e007b_loose_pilot e007b_strict_pilot e007b_p1 e007b_off e007b_loose e007b_strict e007pilot e007pilot3 e007pilot4 e007control e007loose e007strict e007strict3 e003 e002 e005 e004"
 
 exp_config() {
   PREFIX= LANG_NAME=bff_noheads EXTRA_ARGS= MAX_EPOCHS=16000
@@ -25,6 +25,24 @@ exp_config() {
     # b6_mix: 50/50 mixes of two plateau soups (experiments/b6_make_starts.py,
     # run once on the coordinator first), plain BFF, 16,384 epochs; origin of
     # the programs scored offline with bin/soup_origin.
+    # E015 (Dec 15 2026), follow-up to E014. Start soups first, on the
+    # coordinator: experiments/e015_make_starts.py ~/alife/runs (it prints the
+    # two SEEDS lists below and writes ~/alife/runs/e015_manifest.csv).
+    # rr_rep = repeat test: the decided mature E014 pairs again, new seed
+    # (id = E014 id + 200) and fresh 50/50 draw. Does the same soup win?
+    # rr_ext = extend the ties: undecided mature E014 pairs continued from
+    # their 16,384 soup to 32,768 (exact continuation, same seed).
+    # Score both: experiments/origin_score.py ~/alife/runs rr_rep_mix_seed /
+    # rr_ext_mix_seed; decided = winner >= 75% of tagged programs.
+    # Hunter (Dec 15): queue without waiting for his predictions.
+    rr_rep)
+      DESC="E015 repeat: decided mature E014 pairs, new seed, 16,384 epochs, origin tags"
+      PREFIX=rr_rep_mix_seed MAX_EPOCHS=16384 CHECKPOINT_AT=2048
+      LOAD_PREFIX=rr_rep_start_seed LOAD_EPOCH=0 ;;
+    rr_ext)
+      DESC="E015 extend: undecided mature E014 pairs continued 16,384 -> 32,768, origin tags"
+      PREFIX=rr_ext_mix_seed MAX_EPOCHS=32768 CHECKPOINT_AT=2048
+      LOAD_PREFIX=rr_ext_start_seed LOAD_EPOCH=16384 ;;
     # rr_mix = E014 (pre-registered, Dec 14 2026): round-robin soup mixing.
     # 16 plain-BFF soups at epoch 16,000 (e007c_p1 seeds 2 7 10 11 12 15 and
     # soups_21_60 seeds 29 30 41 42 50 52 54 55 56 58), every pair that
@@ -297,6 +315,8 @@ exp_config() {
     b7_pairs) SEEDS="$(seq -s ' ' 201 2 229)" ;;   # first repeat of each pair
     b7_pairs2) SEEDS="$(seq -s ' ' 202 2 230)" ;;  # second repeat
     b6_nomut) SEEDS="11 12 21 22 31 32" ;;
+    rr_rep) SEEDS="REP_IDS" ;;   # filled from e015_make_starts.py output
+    rr_ext) SEEDS="EXT_IDS" ;;   # filled from e015_make_starts.py output
     rr_mix) SEEDS="$(seq -s ' ' 501 605)" ;;
     rev_mix) SEEDS="11 12 21 22 31 32" ;;
     b6_mix) SEEDS="11 12 13 14 21 22 23 24 31 32 33 34" ;;
