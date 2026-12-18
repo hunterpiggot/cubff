@@ -315,8 +315,8 @@ exp_config() {
     b7_pairs) SEEDS="$(seq -s ' ' 201 2 229)" ;;   # first repeat of each pair
     b7_pairs2) SEEDS="$(seq -s ' ' 202 2 230)" ;;  # second repeat
     b6_nomut) SEEDS="11 12 21 22 31 32" ;;
-    rr_rep) SEEDS="REP_IDS" ;;   # filled from e015_make_starts.py output
-    rr_ext) SEEDS="EXT_IDS" ;;   # filled from e015_make_starts.py output
+    rr_rep) SEEDS="705 743 745 748 754 755 759 779 781 786 788 789 791 793 800" ;;   # filled from e015_make_starts.py output
+    rr_ext) SEEDS="503 507 509 547 557 582 596 598 603" ;;   # filled from e015_make_starts.py output
     rr_mix) SEEDS="$(seq -s ' ' 501 605)" ;;
     rev_mix) SEEDS="11 12 21 22 31 32" ;;
     b6_mix) SEEDS="11 12 13 14 21 22 23 24 31 32 33 34" ;;
