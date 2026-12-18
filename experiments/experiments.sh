@@ -29,7 +29,7 @@ exp_config() {
     # coordinator: experiments/e015_make_starts.py ~/alife/runs (it prints the
     # two SEEDS lists below and writes ~/alife/runs/e015_manifest.csv).
     # rr_rep = repeat test: the decided mature E014 pairs again, new seed
-    # (id = E014 id + 200) and fresh 50/50 draw. Does the same soup win?
+    # only (id = E014 id + 200), same E014 start soup. Does the same soup win?
     # rr_ext = extend the ties: undecided mature E014 pairs continued from
     # their 16,384 soup to 32,768 (exact continuation, same seed).
     # Score both: experiments/origin_score.py ~/alife/runs rr_rep_mix_seed /
