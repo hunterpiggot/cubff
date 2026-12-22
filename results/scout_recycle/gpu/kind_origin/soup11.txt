@@ -1,0 +1,41 @@
+/home/hpiggot/alife/runs/e010_soups/e010_ctl_r1_seed11/0000048000.dat: 131072 programs, epoch 48001
+/home/hpiggot/alife/runs_e017/recycle_soup11/0000049152.dat: 131072 programs, epoch 49153
+start: working copiers push 118921, pull 0, neither 12151
+  meetings run by push: 130076, wrote itself into the partner 91.1%, was overwritten by the partner 0.0%
+  meetings run by pull: 13, wrote itself into the partner 0.0%, was overwritten by the partner 0.0%
+later: working copiers push 27823, pull 38555, neither 64694
+  meetings run by push: 64924, wrote itself into the partner 42.7%, was overwritten by the partner 0.0%
+  meetings run by pull: 64255, wrote itself into the partner 58.4%, was overwritten by the partner 0.0%
+old kind, start: 1000 sampled, commands that ran, most common:
+   36.6%  {[.>{]
+   12.0%  ,{[.>{]
+    7.7%  +,-{[.>{]
+    6.6%  +,-[{[.>{]
+    3.1%  ,[{[.>{]
+new kind, start: 0 sampled, commands that ran, most common:
+old kind, later: 1000 sampled, commands that ran, most common:
+   39.3%  {[.>{]
+    8.0%  ,{[.>{]
+    4.5%  [{[.>{]
+    3.0%  [,{[.>{]
+    2.7%  ,,{[.>{]
+new kind, later: 1000 sampled, commands that ran, most common:
+   20.6%  {[.,,,,,,,.>{]
+   14.0%  {[.,,,,,,.>{]
+   13.8%  {[.,,,,,,,,.>{]
+    7.1%  [{[.,,,,,,,,.>{]
+    6.8%  [{[.,,,,,,,.>{]
+start: programs holding each copy loop, run or not:
+  [.>{] 128198 [..>{] 360 [.{>{] 81 [.>] 81 [.{] 27 [.,>{] 25 [.] 6 [{.>{] 5 [-,] 3 [{{.>] 2
+  exact mirror loops: [{.>] 0, [<,}] 0
+later: programs holding each copy loop, run or not:
+  [.>{] 87410 [.,,,,,,,.>{] 15017 [.,,,,,,,,.>{] 12124 [.,,,,,,.>{] 8330 [{>.,,,,,,,,,,,,,] 5889 [.>] 4810 [{>.,,,,,,,,,,,,,,] 4602 [{>.,,,,,,,,,,,,] 4401 [.{] 3519 [,,,] 3375
+  exact mirror loops: [{.>] 6, [<,}] 0
+command edits to the nearest old copier at the start (median): new kind as is 5, new kind with heads swapped 9, old kind 0
+new kind later -> old kind start: differing bytes min 50, median 52, max 55 (pool 118921)
+new kind later -> new kind start: none
+new kind later -> non-copiers start: differing bytes min 44, median 50, max 54 (pool 12151)
+old kind later -> old kind start: differing bytes min 17, median 46, max 57 (pool 118921)
+one change: 0 of 300 old copiers have at least one
+two random changes: 0 hits in 360000 tries, in 0 of 24 programs
+three random changes: 0 hits in 360000 tries, in 0 of 24 programs
