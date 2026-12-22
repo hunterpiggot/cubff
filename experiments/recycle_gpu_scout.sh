@@ -3,6 +3,7 @@
 # the missing kind of copier when using one fuel makes the other?
 # Six e010_ctl_r1 epoch-48,000 soups, 4,096 more epochs, two arms with the same
 # total fuel (tickets for half the pairs): recycle, and shared as the control.
+# MODES="split" adds the third arm: two separate fuels, no recycling.
 # Pauses the E016 long haul (OUT/PAUSE) while it runs. Finished runs are
 # skipped, so it can be started again after an interruption.
 #
@@ -14,6 +15,7 @@ LONGHAUL=${LONGHAUL:-$HOME/alife/runs_longhaul}
 BIN=${BIN:?set BIN to a GPU build of bin/main}
 SOUPS=${SOUPS:-"15 2 12 7 11 10"}
 EPOCHS=${EPOCHS:-4096}
+MODES=${MODES:-"recycle shared"}
 START=48000
 mkdir -p "$RUN_DIR"
 if [[ -d "$LONGHAUL" ]]; then
@@ -22,7 +24,7 @@ if [[ -d "$LONGHAUL" ]]; then
   sleep "${SETTLE:-20}"
 fi
 for s in $SOUPS; do
-  for mode in recycle shared; do
+  for mode in $MODES; do
     name=${mode}_soup$s
     [[ -f "$RUN_DIR/$name.csv" ]] && continue
     t0=$(date +%s)
