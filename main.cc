@@ -218,6 +218,12 @@ FLAG(double, fuel_push, 1.0,
      "the shared fuel)");
 FLAG(double, fuel_pull, 1.0,
      "pull-fuel tickets per epoch as a fraction of pairs (split mode only)");
+FLAG(std::string, use_fuel, "off",
+     "fuel charged on use (bff_recycle only): off, shared (one supply), split "
+     "(one fixed supply per copy command) or recycle (push burns A and makes "
+     "B, pull burns B and makes A)");
+FLAG(double, use_fuel_total, 0.5,
+     "all use_fuel tickets together, as a fraction of pairs");
 FLAG(bool, lock_stats, false,
      "log body-type, key and lock statistics (any language; byte 62 is read "
      "as the key and byte 63 as the lock)");
@@ -267,6 +273,23 @@ int main(int argc, char **argv) {
       return 1;
     }
     if (params.fuel_mode != 0) params.fuel_stats = true;
+    const std::string use_fuel = GetFlag(FLAGS_use_fuel);
+    const std::vector<std::string> modes = {"off", "shared", "split",
+                                            "recycle"};
+    auto mode = std::find(modes.begin(), modes.end(), use_fuel);
+    if (mode == modes.end()) {
+      fprintf(stderr, "use_fuel must be off, shared, split or recycle\n");
+      return 1;
+    }
+    params.use_fuel_mode = mode - modes.begin();
+    params.use_fuel_total = GetFlag(FLAGS_use_fuel_total);
+    if (params.use_fuel_mode != 0 &&
+        (GetFlag(FLAGS_lang) != "bff_recycle" || GetFlag(FLAGS_eval_selfrep) ||
+         GetFlag(FLAGS_lock_stats))) {
+      fprintf(stderr, "use_fuel needs --lang bff_recycle, without eval_selfrep "
+                      "or lock_stats\n");
+      return 1;
+    }
     params.lock_stats = GetFlag(FLAGS_lock_stats);
     if (params.lock_stats && params.fuel_stats) {
       fprintf(stderr, "lock_stats and fuel_stats cannot be combined\n");
@@ -390,7 +413,12 @@ int main(int argc, char **argv) {
     FILE *logfile = nullptr;
     if (log_to.has_value()) {
       logfile = CheckFopen(log_to->c_str(), "w");
-      if (params.lock_stats) {
+      if (params.use_fuel_mode != 0) {
+        fprintf(logfile,
+                "epoch,brotli_size,soup_size,higher_entropy,tried_push,"
+                "tried_pull,tried_both,served_push,served_pull,served_both,"
+                "fuel_a,fuel_b\n");
+      } else if (params.lock_stats) {
         fprintf(logfile,
                 "epoch,brotli_size,soup_size,higher_entropy,body_types,"
                 "top_body_share,lock_types,top_lock,top_lock_share,key_types,"
@@ -458,7 +486,15 @@ int main(int argc, char **argv) {
       }
 
       if (logfile) {
-        if (params.lock_stats) {
+        if (params.use_fuel_mode != 0) {
+          fprintf(logfile,
+                  "%zu,%zu,%zu,%f,%zu,%zu,%zu,%zu,%zu,%zu,%.1f,%.1f\n",
+                  state.epoch, state.brotli_size,
+                  state.soup.size() / kSingleTapeSize, state.higher_entropy,
+                  state.use_tried[0], state.use_tried[1], state.use_tried[2],
+                  state.use_served[0], state.use_served[1],
+                  state.use_served[2], state.fuel_a, state.fuel_b);
+        } else if (params.lock_stats) {
           fprintf(logfile, "%zu,%zu,%zu,%f,%zu,%f,%zu,%d,%f,%zu,%d,%f,%zu,%f\n",
                   state.epoch, state.brotli_size,
                   state.soup.size() / kSingleTapeSize, state.higher_entropy,

@@ -353,6 +353,11 @@ struct Bff {
                                      int &pc);
 #endif
 
+#ifdef BFF_USE_FUEL
+  // Fuel is charged on use (--use_fuel, see RunPairsForUse).
+  static constexpr bool kUseFuel = true;
+#endif
+
 #ifdef BFF_FUEL
   // Which fuels a tape would draw on: push fuel if it contains the push
   // command (.), pull fuel if it contains the pull command (,).

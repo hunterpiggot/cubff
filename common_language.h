@@ -338,6 +338,116 @@ __global__ void MutateAndRunPrograms(uint8_t *programs,
   IncreaseInsnCount(ops, insn_count);
 }
 
+// Puts pair `index` side by side on `tape` and applies this epoch's mutations,
+// exactly as MutateAndRunPrograms does.
+inline __device__ __host__ void LoadAndMutate(
+    const uint8_t *programs, const uint32_t *shuf_idx, size_t seed,
+    uint32_t mutation_prob, size_t num_programs, size_t index, uint8_t *tape) {
+  uint32_t p1 = shuf_idx[2 * index];
+  uint32_t p2 = shuf_idx[2 * index + 1];
+  for (size_t i = 0; i < kSingleTapeSize; i++) {
+    tape[i] = programs[p1 * kSingleTapeSize + i];
+    tape[i + kSingleTapeSize] = programs[p2 * kSingleTapeSize + i];
+  }
+  for (size_t i = 0; i < 2 * kSingleTapeSize; i++) {
+    uint64_t rng =
+        SplitMix64((num_programs * seed + index) * kSingleTapeSize * 2 + i);
+    uint8_t repl = rng & 0xFF;
+    uint64_t prob_rng = (rng >> 8) & ((1ULL << 30) - 1);
+    if (prob_rng < mutation_prob) {
+      tape[i] = repl;
+    }
+  }
+}
+
+// Fuel charged on use. A pair meets, and is charged for the copy command it
+// actually used. RunPairsForUse runs every pair with both commands allowed and
+// leaves the outcome in `outcome` (laid out by pair, not by program);
+// CommitUse then keeps the outcome of the pairs that get their fuel. A pair
+// that does not only keeps this epoch's mutations, as if it never met.
+template <typename Language, typename = void>
+struct HasUseFuel : std::false_type {};
+template <typename Language>
+struct HasUseFuel<Language, std::void_t<decltype(Language::kUseFuel)>>
+    : std::true_type {};
+
+// A meeting counts as copying from this many copy commands on (a full copy
+// takes 64), and as using both commands if the rarer one makes up more than a
+// quarter of them.
+constexpr unsigned long long kUseMinCopies = 16;
+
+template <typename Language>
+__global__ void RunPairsForUse(const uint8_t *programs,
+                               const uint32_t *shuf_idx, size_t seed,
+                               uint32_t mutation_prob,
+                               unsigned long long *insn_count,
+                               size_t num_programs, size_t num_indices,
+                               uint8_t *outcome, uint8_t *use,
+                               unsigned long long *tried) {
+  size_t index = GetIndex();
+  if (2 * index >= num_programs) return;
+  size_t ops = 0;
+  uint8_t kind = 0;
+  if constexpr (HasUseFuel<Language>::value) {
+    uint8_t tape[2 * kSingleTapeSize] = {};
+    LoadAndMutate(programs, shuf_idx, seed, mutation_prob, num_programs, index,
+                  tape);
+    unsigned long long npush = 0, npull = 0;
+    if (index < num_indices) {
+      ops = Language::EvaluateFuel(tape, 8 * 1024, false, true, true, npush,
+                                   npull);
+    }
+    if (npush + npull >= kUseMinCopies) {
+      kind = npush >= 3 * npull ? 1 : npull >= 3 * npush ? 2 : 3;
+    }
+    for (size_t i = 0; i < 2 * kSingleTapeSize; i++) {
+      outcome[2 * kSingleTapeSize * index + i] = tape[i];
+    }
+    use[index] = kind;
+  }
+  IncreaseInsnCount(ops, insn_count);
+  IncreaseInsnCount(kind == 1, tried);
+  IncreaseInsnCount(kind == 2, tried + 1);
+  IncreaseInsnCount(kind == 3, tried + 2);
+}
+
+template <typename Language>
+__global__ void CommitUse(uint8_t *programs, const uint32_t *shuf_idx,
+                          size_t seed, uint32_t mutation_prob,
+                          size_t num_programs, const uint8_t *outcome,
+                          const uint8_t *use, FuelEpoch fuel,
+                          unsigned long long *served) {
+  size_t index = GetIndex();
+  if (2 * index >= num_programs) return;
+  uint8_t kind = use[index];
+  uint64_t lottery =
+      SplitMix64(SplitMix64(seed ^ 0xF0E1D2C3B4A59687ULL) + index);
+  bool ticket_a = (lottery & 0xFFFFFFFFULL) < fuel.push_threshold;
+  bool ticket_b = (lottery >> 32) < fuel.pull_threshold;
+  bool ok = true;
+  if (kind != 0) {
+    ok = fuel.mode == 1 ? ticket_a
+                        : (!(kind & 1) || ticket_a) && (!(kind & 2) || ticket_b);
+  }
+  uint8_t tape[2 * kSingleTapeSize] = {};
+  if (ok) {
+    for (size_t i = 0; i < 2 * kSingleTapeSize; i++) {
+      tape[i] = outcome[2 * kSingleTapeSize * index + i];
+    }
+  } else {
+    LoadAndMutate(programs, shuf_idx, seed, mutation_prob, num_programs, index,
+                  tape);
+  }
+  for (size_t i = 0; i < kSingleTapeSize; i++) {
+    programs[shuf_idx[2 * index] * kSingleTapeSize + i] = tape[i];
+    programs[shuf_idx[2 * index + 1] * kSingleTapeSize + i] =
+        tape[i + kSingleTapeSize];
+  }
+  IncreaseInsnCount(ok && kind == 1, served);
+  IncreaseInsnCount(ok && kind == 2, served + 1);
+  IncreaseInsnCount(ok && kind == 3, served + 2);
+}
+
 template <typename Language>
 __global__ void RunOneProgram(uint8_t *program, size_t stepcount, bool debug) {
   size_t ops = Language::Evaluate(program, stepcount, debug);
@@ -518,6 +628,35 @@ void Simulation<Language>::RunSimulation(
       HasFuel<Language>::value && (params.fuel_mode != 0 || params.fuel_stats);
   unsigned long long last_demand[3] = {0, 0, 0};
 
+  const bool use_fuel = params.use_fuel_mode != 0;
+  if (use_fuel && !HasUseFuel<Language>::value) {
+    fprintf(stderr, "use_fuel is not supported for this language\n");
+    exit(1);
+  }
+  // Every mode starts with, and mode 3 always holds, the same total.
+  const double fuel_total = params.use_fuel_total * (num_programs / 2);
+  double fuel_a = fuel_total / 2, fuel_b = fuel_total / 2;
+  if (params.use_fuel_mode == 1) {
+    fuel_a = fuel_total;
+    fuel_b = 0;
+  }
+  // The recycled stock is part of the world's state: it is saved next to each
+  // soup as .fuel and picked up again on --load if that file is there.
+  if (params.use_fuel_mode == 3 && params.load_from.has_value()) {
+    std::string path = *params.load_from;
+    size_t dot = path.rfind(".dat");
+    if (dot != std::string::npos) path.resize(dot);
+    if (FILE *f = fopen((path + ".fuel").c_str(), "r")) {
+      CHECK(fscanf(f, "%lf %lf", &fuel_a, &fuel_b) == 2);
+      fclose(f);
+    }
+  }
+  DeviceMemory<uint8_t> use_outcome(use_fuel ? kSingleTapeSize * num_programs
+                                             : 1);
+  DeviceMemory<uint8_t> use_kind(use_fuel ? num_programs / 2 : 1);
+  DeviceMemory<unsigned long long> use_counter(3);
+  size_t use_tried[3] = {0, 0, 0}, use_served[3] = {0, 0, 0};
+
   CHECK(num_programs % 2 == 0);
 
   auto seed = [&](size_t seed2) {
@@ -692,10 +831,50 @@ void Simulation<Language>::RunSimulation(
       }
     }
 
-    RUN((num_programs + 2 * kNumThreads - 1) / (2 * kNumThreads), kNumThreads,
-        MutateAndRunPrograms<Language>, programs.Get(), shuf_idx.Get(),
-        seed(epoch), params.mutation_prob, insn_count.Get(), num_programs,
-        num_indices, fuel, fuel_counts.Get(), tags ? tags->Get() : nullptr);
+    if (use_fuel) {
+      const size_t groups =
+          (num_programs + 2 * kNumThreads - 1) / (2 * kNumThreads);
+      unsigned long long zeros[3] = {0, 0, 0}, tried[3], served[3];
+      use_counter.Write(zeros, 3);
+      RUN(groups, kNumThreads, RunPairsForUse<Language>, programs.Get(),
+          shuf_idx.Get(), seed(epoch), params.mutation_prob, insn_count.Get(),
+          num_programs, num_indices, use_outcome.Get(), use_kind.Get(),
+          use_counter.Get());
+      Synchronize();
+      use_counter.Read(tried, 3);
+      auto chance = [](double tickets, unsigned long long wanting) {
+        if (tickets >= wanting) return 1ULL << 32;
+        if (tickets <= 0) return 0ULL;
+        return (unsigned long long)(tickets / wanting * 4294967296.0);
+      };
+      FuelEpoch f;
+      f.mode = params.use_fuel_mode;
+      f.push_threshold =
+          chance(fuel_a, f.mode == 1 ? tried[0] + tried[1] + tried[2]
+                                     : tried[0] + tried[2]);
+      f.pull_threshold = chance(fuel_b, tried[1] + tried[2]);
+      use_counter.Write(zeros, 3);
+      RUN(groups, kNumThreads, CommitUse<Language>, programs.Get(),
+          shuf_idx.Get(), seed(epoch), params.mutation_prob, num_programs,
+          use_outcome.Get(), use_kind.Get(), f, use_counter.Get());
+      Synchronize();
+      use_counter.Read(served, 3);
+      if (f.mode == 3) {
+        // A meeting that used both commands burns and makes one of each.
+        double a_to_b = (double)served[0] - (double)served[1];
+        fuel_a -= a_to_b;
+        fuel_b += a_to_b;
+      }
+      for (int k = 0; k < 3; k++) {
+        use_tried[k] += tried[k];
+        use_served[k] += served[k];
+      }
+    } else {
+      RUN((num_programs + 2 * kNumThreads - 1) / (2 * kNumThreads), kNumThreads,
+          MutateAndRunPrograms<Language>, programs.Get(), shuf_idx.Get(),
+          seed(epoch), params.mutation_prob, insn_count.Get(), num_programs,
+          num_indices, fuel, fuel_counts.Get(), tags ? tags->Get() : nullptr);
+    }
     num_runs += num_indices;
 
     if (epoch % params.callback_interval == 0) {
@@ -785,6 +964,16 @@ void Simulation<Language>::RunSimulation(
           }
         }
         state.top_share = top * 1.0 / num_programs;
+      }
+
+      if (use_fuel) {
+        for (int k = 0; k < 3; k++) {
+          state.use_tried[k] = use_tried[k];
+          state.use_served[k] = use_served[k];
+          use_tried[k] = use_served[k] = 0;
+        }
+        state.fuel_a = fuel_a;
+        state.fuel_b = fuel_b;
       }
 
       if (params.lock_stats) {
@@ -890,6 +1079,13 @@ void Simulation<Language>::RunSimulation(
         fwrite(&epoch_to_save, sizeof(epoch), 1, f);
         fwrite(state.soup.data(), 1, state.soup.size(), f);
         fclose(f);
+        if (params.use_fuel_mode == 3) {
+          snprintf(save_path.data(), save_path.size(), "%s/%010zu.fuel",
+                   params.save_to->c_str(), epoch);
+          f = CheckFopen(save_path.data(), "w");
+          fprintf(f, "%.17g %.17g\n", fuel_a, fuel_b);
+          fclose(f);
+        }
         if (tags) {
           snprintf(save_path.data(), save_path.size(), "%s/%010zu.tag",
                    params.save_to->c_str(), epoch);

@@ -82,6 +82,13 @@ struct SimulationParams {
   double fuel_pull = 1.0;
   // Log copy counts and program-type counts at every callback.
   bool fuel_stats = false;
+  // Fuel charged on use (only languages that define kUseFuel, bff_recycle).
+  // 0 = off, 1 = one shared fuel, 2 = one fixed supply per copy command,
+  // 3 = recycled: a push meeting burns fuel A and makes fuel B, a pull
+  // meeting burns B and makes A.
+  int use_fuel_mode = 0;
+  // All tickets together, as a fraction of the number of pairs.
+  double use_fuel_total = 0.5;
   // Log body-type, key and lock statistics at every callback (any language).
   // A program's body is its first kSingleTapeSize - 2 bytes; byte 62 is read
   // as its key and byte 63 as its lock.
@@ -120,6 +127,12 @@ struct SimulationState {
   size_t push_only_types = 0;
   size_t pull_only_types = 0;
   size_t both_types = 0;
+  // Filled only when params.use_fuel_mode is set. Meetings since the last
+  // callback that tried to copy with push, with pull, or with both, and how
+  // many of each got the fuel they needed.
+  size_t use_tried[3] = {0, 0, 0};
+  size_t use_served[3] = {0, 0, 0};
+  double fuel_a = 0, fuel_b = 0;  // stock (mode 3) or supply (modes 1, 2)
   // Filled only when params.lock_stats is set.
   size_t body_types = 0;      // distinct bodies each holding >= 1% of soup
   float top_body_share = 0;   // share held by the commonest body
