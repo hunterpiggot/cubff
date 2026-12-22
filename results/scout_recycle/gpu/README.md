@@ -4,6 +4,11 @@
 48,000, 4,096 more epochs, 131,072 programs, arms recycle, split (two fuels, no
 recycling) and shared (one fuel). Scout: no prediction, one run per cell.
 
+**Correction, Dec 22:** these shares are fuel-meter readings, not new copiers.
+The old copiers padded their loops with do-nothing copy commands, so the meter
+charged the other fuel. See effective_writes.txt and kind_origin/. The CPU scout
+one folder up used the same kind of meter, so its "pull copiers" are unproven too.
+
 Missing kind at 47% or more at the end: recycle 6/6, split 4/6 (not soups 7 and
 10), shared 0/6.
 
