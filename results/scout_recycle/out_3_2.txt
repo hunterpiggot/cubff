@@ -1,0 +1,9 @@
+m3 s2 e200 push 0.470 pull 0.478 both 0.042 A 256 B 256
+m3 s2 e1000 push 0.493 pull 0.495 both 0.002 A 256 B 256
+m3 s2 e2000 push 0.493 pull 0.494 both 0.001 A 256 B 256
+m3 s2 e3000 push 0.433 pull 0.433 both 0.001 A 256 B 256
+m3 s2 e4000 push 0.477 pull 0.474 both 0.001 A 256 B 256
+m3 s2 e5000 push 0.492 pull 0.492 both 0.000 A 256 B 256
+m3 s2 e6000 push 0.491 pull 0.490 both 0.004 A 256 B 256
+m3 s2 e7000 push 0.493 pull 0.495 both 0.001 A 256 B 256
+m3 s2 e8000 push 0.494 pull 0.492 both 0.000 A 256 B 256

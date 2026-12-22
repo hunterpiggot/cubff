@@ -1,0 +1,11 @@
+m3 s1 e80 push 0.819 pull 0.002 both 0.149 A 3 B 509
+m3 s1 e400 push 0.697 pull 0.022 both 0.139 A 30 B 482
+m3 s1 e800 push 0.508 pull 0.365 both 0.065 A 269 B 243
+m3 s1 e1200 push 0.485 pull 0.472 both 0.032 A 269 B 243
+m3 s1 e1600 push 0.464 pull 0.497 both 0.029 A 269 B 243
+m3 s1 e2000 push 0.424 pull 0.496 both 0.054 A 269 B 243
+m3 s1 e2400 push 0.470 pull 0.488 both 0.029 A 269 B 243
+m3 s1 e2800 push 0.447 pull 0.451 both 0.061 A 269 B 243
+m3 s1 e3200 push 0.404 pull 0.397 both 0.108 A 269 B 243
+m3 s1 e3600 push 0.492 pull 0.427 both 0.057 A 269 B 243
+m3 s1 e4000 push 0.455 pull 0.431 both 0.071 A 269 B 243
