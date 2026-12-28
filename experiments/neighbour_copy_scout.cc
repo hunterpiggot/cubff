@@ -1,0 +1,476 @@
+// Scout: a map where a program can copy only its NEIGHBOUR, never itself.
+//
+// Every meeting has three places next to each other on a wrapped 2D map:
+//   A  runs. Its code is read-only, and execution cannot leave its 64 bytes.
+//   B  an occupied neighbour of A. Read-only.
+//   C  an empty neighbour of A (all zero bytes). The only place A can write.
+// A's two heads address 128 bytes: a readable half, then C. The readable half is
+//   mode other : B     (the new rule: A can never read itself)
+//   mode self  : A     (the control: same map, deaths and meetings)
+// The instructions are those of bff_noheads. Deaths blank a program at random.
+// Mutation happens at birth: each byte of C is redrawn with probability MUT.
+//
+// Usage:
+//   neighbour_copy_scout run MODE PLACE DEATH SEED EPOCHS SIDE MUT START.dat OUT
+//     MODE other|self, PLACE map|mixed (mixed: B and C drawn from anywhere)
+//   neighbour_copy_scout transplant START.dat   how many programs copy, by mode
+//   neighbour_copy_scout who RUN.dat   who copies whom among 600 survivors
+//   neighbour_copy_scout test
+#include <array>
+#include <cassert>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <map>
+#include <random>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+constexpr int T = 64;
+constexpr int kSteps = 8192;
+using Prog = std::array<uint8_t, T>;
+
+struct Rng {
+  uint64_t s;
+  explicit Rng(uint64_t seed) : s(seed * 0x9E3779B97F4A7C15ull + 1) {}
+  uint64_t next() {  // splitmix64
+    uint64_t z = (s += 0x9E3779B97F4A7C15ull);
+    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+    z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+    return z ^ (z >> 31);
+  }
+  uint32_t below(uint32_t n) { return ((next() >> 32) * n) >> 32; }
+  double unit() { return (next() >> 11) * 0x1.0p-53; }
+};
+
+// Runs `code` (length code_len) with heads over the 128-byte `mem`. Writes
+// below `write_from` are ignored. With code == mem, code_len 128 and
+// write_from 0 this is exactly stock bff_noheads.
+static void Execute(const uint8_t *code, int code_len, uint8_t *mem,
+                    int write_from) {
+  int pc = 0, h0 = 0, h1 = 0;
+  for (int step = 0; step < kSteps; step++) {
+    h0 &= 2 * T - 1;
+    h1 &= 2 * T - 1;
+    switch (code[pc]) {
+      case '<': h0--; break;
+      case '>': h0++; break;
+      case '{': h1--; break;
+      case '}': h1++; break;
+      case '+': if (h0 >= write_from) mem[h0]++; break;
+      case '-': if (h0 >= write_from) mem[h0]--; break;
+      case '.': if (h1 >= write_from) mem[h1] = mem[h0]; break;
+      case ',': if (h0 >= write_from) mem[h0] = mem[h1]; break;
+      case '[':
+        if (!mem[h0]) {
+          int depth = 1;
+          for (pc++; pc < code_len && depth > 0; pc++) {
+            if (code[pc] == ']') depth--;
+            if (code[pc] == '[') depth++;
+          }
+          pc--;
+          if (depth) return;
+        }
+        break;
+      case ']':
+        if (mem[h0]) {
+          int depth = 1;
+          for (pc--; pc >= 0 && depth > 0; pc--) {
+            if (code[pc] == ']') depth++;
+            if (code[pc] == '[') depth--;
+          }
+          pc++;
+          if (depth) return;
+        }
+        break;
+    }
+    if (++pc >= code_len) return;
+  }
+}
+
+// Same result as Execute(code, T, mem, T), about ten times faster. The code cannot
+// change while it runs, so brackets and runs of comments are resolved once, up
+// front (skipped comments still use up steps). A loop that comes back to the
+// same state with no byte changed in between would repeat forever, so it ends.
+static void ExecuteFast(const uint8_t *code, uint8_t *mem) {
+  struct Op { uint8_t cmd; int8_t jump; uint8_t cost; };  // cost: steps to get here
+  Op op[T + 1];
+  int n = 0, open[T], depth = 0, last = -1;
+  for (int i = 0; i < T; i++) {
+    if (!code[i] || !strchr("[]+-.,<>{}", code[i])) continue;
+    op[n] = {code[i], -1, (uint8_t)(i - last)};
+    if (code[i] == '[') open[depth++] = n;
+    if (code[i] == ']' && depth > 0) {
+      op[n].jump = open[--depth];
+      op[open[depth]].jump = n;
+    }
+    last = i;
+    n++;
+  }
+  int h0 = 0, h1 = 0, step = 0, seen = -1;
+  bool changed = true;
+  auto put = [&](int at, uint8_t v) {
+    if (at < T || mem[at] == v) return;
+    mem[at] = v;
+    changed = true;
+  };
+  for (int k = 0; k < n; k++) {
+    step += op[k].cost;
+    if (step > kSteps) return;
+    h0 &= 2 * T - 1;
+    h1 &= 2 * T - 1;
+    switch (op[k].cmd) {
+      case '<': h0--; break;
+      case '>': h0++; break;
+      case '{': h1--; break;
+      case '}': h1++; break;
+      case '+': put(h0, mem[h0] + 1); break;
+      case '-': put(h0, mem[h0] - 1); break;
+      case '.': put(h1, mem[h0]); break;
+      case ',': put(h0, mem[h1]); break;
+      case '[': if (!mem[h0]) { if (op[k].jump < 0) return; k = op[k].jump; } break;
+      case ']':
+        if (mem[h0]) {
+          if (op[k].jump < 0) return;
+          const int state = (k * 2 * T + h0) * 2 * T + h1;
+          if (!changed && state == seen) return;
+          if (changed) seen = state;
+          changed = false;
+          k = op[k].jump;
+        }
+        break;
+    }
+  }
+}
+
+// What A leaves in an empty slot when its readable half holds `read`.
+static Prog Birth(const Prog &a, const Prog &read) {
+  uint8_t mem[2 * T] = {};
+  memcpy(mem, read.data(), T);
+  ExecuteFast(a.data(), mem);
+  Prog c;
+  memcpy(c.data(), mem + T, T);
+  return c;
+}
+
+static bool Empty(const Prog &p) {
+  for (uint8_t b : p) if (b) return false;
+  return true;
+}
+
+static Prog Mirror(const Prog &p) {
+  Prog q;
+  for (int i = 0; i < T; i++) q[i] = p[T - 1 - i];
+  return q;
+}
+
+// Bytes in common, best over both orientations and every rotation.
+static int Alike(const Prog &a, const Prog &b) {
+  int best = 0;
+  for (int r = 0; r < 2; r++)
+    for (int s = 0; s < T; s++) {
+      int n = 0;
+      for (int i = 0; i < T; i++)
+        n += a[i] == b[r ? (2 * T - 1 - i - s) % T : (i + s) % T];
+      if (n > best) best = n;
+    }
+  return best;
+}
+
+static int Zeros(const Prog &p) {
+  int n = 0;
+  for (uint8_t b : p) n += b == 0;
+  return n;
+}
+
+// Nearly blank programs: what is left when a copy breaks off early.
+static bool Debris(const Prog &p) { return Zeros(p) >= 48; }
+
+// The child is alike B on 48 of 64 bytes and is not just a blank slot that
+// happens to be alike a nearly blank B.
+static bool Copies(const Prog &a, const Prog &b) {
+  if (Debris(b)) return false;
+  const Prog c = Birth(a, b);
+  return !Debris(c) && Alike(c, b) >= 48;
+}
+
+struct NoiseTemplates {
+  std::vector<Prog> t;
+  NoiseTemplates() {
+    Rng r(12345);
+    for (int k = 0; k < 4; k++) {
+      Prog p;
+      for (auto &b : p) b = 1 + r.below(255);  // no zeros
+      t.push_back(p);
+    }
+  }
+};
+
+// 0 = cannot copy, 3 = cannot copy and is debris, 1 = copies anything (at least 3 of 4 noise programs),
+// 2 = picky: copies its own kind but not noise. A program and its mirror image
+// alternate down a lineage, so a program counts if either of the two copies.
+static bool CanCopy(int ability) { return ability == 1 || ability == 2; }
+
+static int Ability(const Prog &p) {
+  static const NoiseTemplates noise;
+  const Prog m = Mirror(p);
+  bool own = false;
+  for (const Prog *a : {&p, &m}) {
+    int n = 0;
+    for (const Prog &t : noise.t) n += Copies(*a, t);
+    if (n >= 3) return 1;
+    own = own || Copies(*a, p) || Copies(*a, m);
+  }
+  return own ? 2 : Debris(p) ? 3 : 0;
+}
+
+struct ProgHash {
+  size_t operator()(const Prog &p) const {
+    uint64_t h = 1469598103934665603ull, w;
+    for (int i = 0; i < T; i += 8) {
+      memcpy(&w, &p[i], 8);
+      h = (h ^ w) * 0x9E3779B97F4A7C15ull;
+      h ^= h >> 32;
+    }
+    return h;
+  }
+};
+
+static std::vector<Prog> LoadSoup(const char *path) {
+  FILE *f = fopen(path, "rb");
+  uint64_t h[3];
+  if (!f || fread(h, 8, 3, f) != 3) { perror(path); exit(1); }
+  std::vector<Prog> s(h[1]);
+  if (fread(s.data(), T, s.size(), f) != s.size()) { perror(path); exit(1); }
+  fclose(f);
+  return s;
+}
+
+static int Run(char **v) {
+  const bool self = !strcmp(v[2], "self"), mixed = !strcmp(v[3], "mixed");
+  if ((!self && strcmp(v[2], "other")) || (!mixed && strcmp(v[3], "map"))) {
+    fprintf(stderr, "bad MODE or PLACE\n");
+    return 1;
+  }
+  const double death = atof(v[4]), mut = atof(v[8]);
+  const uint64_t seed = atoll(v[5]);
+  const int epochs = atoi(v[6]), side = atoi(v[7]), n = side * side;
+  const std::vector<Prog> start = LoadSoup(v[9]);
+  const std::string out = v[10];
+  Rng rng(seed);
+
+  std::vector<Prog> cell(n, Prog{});
+  std::vector<uint8_t> occ(n, 0), ability(n, 0);
+  // Generations in a row, up to and including this one, that could not copy.
+  std::vector<uint32_t> idle(n, 0);
+  std::unordered_map<Prog, uint8_t, ProgHash> known;
+  auto ability_of = [&](const Prog &p) {
+    auto it = known.find(p);
+    if (it != known.end()) return it->second;
+    if (known.size() > 2000000) known.clear();
+    return known[p] = Ability(p);
+  };
+  for (int i = 0; i < n; i++)
+    if (rng.unit() < 0.5) {
+      cell[i] = start[rng.below(start.size())];
+      if (Empty(cell[i])) continue;
+      occ[i] = 1;
+      ability[i] = ability_of(cell[i]);
+      idle[i] = !CanCopy(ability[i]);
+    }
+
+  static const int dx[8] = {-1, 0, 1, -1, 1, -1, 0, 1};
+  static const int dy[8] = {-1, -1, -1, 0, 0, 1, 1, 1};
+  auto place = [&](int i, int d) {
+    if (mixed) return (int)rng.below(n);
+    int x = (i % side + dx[d] + side) % side, y = (i / side + dy[d] + side) % side;
+    return y * side + x;
+  };
+
+  FILE *log = fopen((out + ".csv").c_str(), "w");
+  if (!log) { perror(out.c_str()); return 1; }
+  fprintf(log, "epoch,alive,copy_any,copy_picky,free,debris,free_gen5,free_gen20,"
+               "births,births_free,distinct\n");
+  long births = 0, births_free = 0;
+  const int every = std::max(1, epochs / 200);
+  for (int e = 0; e <= epochs; e++) {
+    if (e % every == 0) {
+      long c[4] = {}, f5 = 0, f20 = 0, alive = 0;
+      std::unordered_map<Prog, int, ProgHash> kinds;
+      for (int i = 0; i < n; i++)
+        if (occ[i]) {
+          alive++;
+          c[ability[i]]++;
+          f5 += ability[i] == 0 && idle[i] >= 5;
+          f20 += ability[i] == 0 && idle[i] >= 20;
+          kinds[cell[i]]++;
+        }
+      fprintf(log, "%d,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%zu\n", e, alive, c[1],
+              c[2], c[0], c[3], f5, f20, births, births_free, kinds.size());
+      fflush(log);
+      births = births_free = 0;
+      if (alive < 2 || c[1] + c[2] == 0) break;  // nothing left that can copy
+    }
+    if (e == epochs) break;
+    for (int k = 0; k < n; k++) {
+      const int a = rng.below(n);
+      if (!occ[a]) continue;
+      const int d1 = rng.below(8), d2 = (d1 + 1 + rng.below(7)) % 8;
+      const int b = place(a, d1), c = place(a, d2);
+      if (b == a || !occ[b] || occ[c]) continue;
+      const int parent = self ? a : b;
+      Prog child = Birth(cell[a], cell[parent]);
+      if (Empty(child)) continue;
+      for (auto &x : child) if (rng.unit() < mut) x = rng.next() >> 56;
+      if (Empty(child)) continue;
+      cell[c] = child;
+      occ[c] = 1;
+      ability[c] = ability_of(child);
+      idle[c] = CanCopy(ability[c]) ? 0 : idle[parent] + 1;
+      births++;
+      births_free += !CanCopy(ability[c]);
+    }
+    for (int i = 0; i < n; i++)
+      if (occ[i] && rng.unit() < death) {
+        occ[i] = 0;
+        cell[i].fill(0);
+        idle[i] = 0;
+      }
+  }
+  fclose(log);
+  FILE *f = fopen((out + ".dat").c_str(), "wb");
+  uint64_t h[3] = {(uint64_t)epochs, (uint64_t)n, 1};
+  fwrite(h, 8, 3, f);
+  fwrite(cell.data(), T, n, f);
+  fclose(f);
+  f = fopen((out + ".idle").c_str(), "wb");
+  fwrite(idle.data(), 4, n, f);
+  fclose(f);
+  return 0;
+}
+
+static int Transplant(const char *path) {
+  const auto s = LoadSoup(path);
+  long k[4] = {}, forward = 0;
+  for (const Prog &p : s) {
+    k[Ability(p)]++;
+    Rng r(7);
+    forward += Copies(p, s[r.below(s.size())]);
+  }
+  printf("%s programs %zu copy_any %ld copy_picky %ld cannot %ld | copies one "
+         "given soup-mate %ld\n", path, s.size(), k[1], k[2], k[0] + k[3], forward);
+  return 0;
+}
+
+// Meets 600 random survivors with each other, all pairs. Prints how often each
+// ability class copies each other class, then the most common programs per class.
+static int Who(const char *path) {
+  std::vector<Prog> alive;
+  for (const Prog &p : LoadSoup(path)) if (!Empty(p)) alive.push_back(p);
+  if (alive.empty()) { printf("%s nobody alive\n", path); return 0; }
+  Rng r(99);
+  std::vector<Prog> s;
+  for (int i = 0; i < 600; i++) s.push_back(alive[r.below(alive.size())]);
+  const char *name[4] = {"free", "any", "picky", "debris"};
+  std::vector<int> cls;
+  long n[4] = {}, ok[4][4] = {};
+  for (const Prog &p : s) n[cls.emplace_back(Ability(p))]++;
+  for (size_t i = 0; i < s.size(); i++)
+    for (size_t j = 0; j < s.size(); j++)
+      ok[cls[i]][cls[j]] += Copies(s[i], s[j]);
+  printf("%s free %ld any %ld picky %ld debris %ld\n", path, n[0], n[1],
+         n[2], n[3]);
+  for (int a = 1; a < 3; a++)
+    for (int b = 0; b < 3; b++)
+      if (n[a] && n[b])
+        printf("  %s copies %s: %.3f\n", name[a], name[b],
+               ok[a][b] / (double)(n[a] * n[b]));
+  for (int a = 0; a < 4; a++) {
+    std::map<Prog, int> count;
+    for (const Prog &p : alive) if (Ability(p) == a) count[p]++;
+    std::multimap<int, Prog, std::greater<int>> top;
+    for (auto &x : count) top.insert({x.second, x.first});
+    int k = 0;
+    for (auto &x : top) {
+      if (k++ == 4) break;
+      printf("  %-5s %6d ", name[a], x.first);
+      for (uint8_t c : x.second)
+        putchar(c && strchr("[]+-.,<>{}", c) ? c : c ? '_' : '0');
+      putchar('\n');
+    }
+  }
+  return 0;
+}
+
+static Prog Pad(const char *code, uint8_t fill = 'x') {
+  Prog p;
+  p.fill(fill);
+  memcpy(p.data(), code, strlen(code));
+  return p;
+}
+
+#define CHECK(x) do { if (!(x)) { printf("FAIL line %d: %s\n", __LINE__, #x); \
+                                  return 1; } } while (0)
+
+static int Test() {
+  Rng r(1);
+  Prog b;
+  for (int i = 0; i < T; i++) b[i] = i + 128;
+  const Prog push = Pad("[{.>]"), pull = Pad("[<,}]"), junk = Pad("");
+  CHECK(Birth(push, b) == Mirror(b));   // copies B, mirrored, not itself
+  CHECK(Birth(junk, b) == Prog{});      // a program with no code leaves C empty
+  CHECK(Copies(push, b) && !Copies(junk, b));
+  CHECK(Ability(push) == 1 && Ability(junk) == 0);
+  // The pull copier starts on B, whose first byte is not zero, so it runs.
+  CHECK(Birth(pull, b) == Mirror(b));
+  // A zero in B stops the push copier there: the rest of C stays empty.
+  Prog z = b;
+  z[10] = 0;
+  const Prog cz = Birth(push, z);
+  CHECK(cz[63] == b[0] && cz[54] == b[9] && cz[52] == 0 && cz[0] == 0);
+  // Neither A nor B can be written, whatever A does.
+  for (int k = 0; k < 20000; k++) {
+    uint8_t mem[2 * T], before[2 * T];
+    Prog a;
+    for (auto &x : a) x = "[]+-.,<>{}ab"[r.below(12)];
+    for (auto &x : mem) x = r.next();
+    memcpy(before, mem, sizeof mem);
+    Execute(a.data(), T, mem, T);
+    CHECK(!memcmp(mem, before, T));
+    ExecuteFast(a.data(), before);
+    CHECK(!memcmp(mem, before, sizeof mem));
+  }
+  // A nearly blank program does not count as copied by an idle neighbour.
+  Prog blank{};
+  blank[63] = 'x';
+  CHECK(!Copies(junk, blank) && Ability(blank) == 3);
+  Prog m = b;
+  CHECK(Mirror(Mirror(b)) == b && Alike(b, Mirror(b)) == T);
+  for (int i = 0; i < T; i++) m[i] = b[(i + 5) % T];
+  CHECK(Alike(m, b) == T && Alike(Mirror(m), b) == T);
+  printf("all tests passed\n");
+  return 0;
+}
+
+// Reads 128-byte tapes on stdin, writes them after one stock meeting. Lets the
+// interpreter be compared with bin/main and other implementations.
+static int Stock() {
+  uint8_t t[2 * T];
+  while (fread(t, 1, 2 * T, stdin) == 2 * T) {
+    Execute(t, 2 * T, t, 0);
+    fwrite(t, 1, 2 * T, stdout);
+  }
+  return 0;
+}
+
+int main(int c, char **v) {
+  if (c == 11 && !strcmp(v[1], "run")) return Run(v);
+  if (c == 3 && !strcmp(v[1], "transplant")) return Transplant(v[2]);
+  if (c == 3 && !strcmp(v[1], "who")) return Who(v[2]);
+  if (c == 2 && !strcmp(v[1], "test")) return Test();
+  if (c == 2 && !strcmp(v[1], "stock")) return Stock();
+  fprintf(stderr, "see the usage at the top of the source\n");
+  return 1;
+}
