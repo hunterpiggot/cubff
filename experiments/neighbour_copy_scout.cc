@@ -27,7 +27,14 @@
 //   neighbour_copy_scout badges MAP.dat   judged with '=' working: how many
 //     copiers check, and does blanking their '=' make them copy anything?
 //     Planted lines are left out when MAP.line exists.
+//   neighbour_copy_scout trial CHECK DEATH SEED EPOCHS SIDE MUT START.dat OUT
+//     E018: 'run other map' from a fresh start with nothing planted and '=' on
+//     or off. Every 2,000 rounds OUT.badges.csv gets the number of copiers that
+//     check (judged with '=' working, whatever CHECK is) and the commonest
+//     badges in hex. The map at round 20,000 is kept as OUT.r20000.dat.
+//   neighbour_copy_scout census MAP.dat   one such line for a finished map
 //   neighbour_copy_scout test
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <cstdint>
@@ -43,6 +50,7 @@
 constexpr int T = 64;
 constexpr int kSteps = 8192;
 static bool g_check = false;  // is '=' a command?
+static std::array<bool, 256> *g_seen = nullptr;  // bytes '=' found equal, if wanted
 using Prog = std::array<uint8_t, T>;
 
 struct Rng {
@@ -76,7 +84,10 @@ static void Execute(const uint8_t *code, int code_len, uint8_t *mem,
       case '-': if (h0 >= write_from) mem[h0]--; break;
       case '.': if (h1 >= write_from) mem[h1] = mem[h0]; break;
       case ',': if (h0 >= write_from) mem[h0] = mem[h1]; break;
-      case '=': if (g_check && mem[h0] != code[h0 % T]) return; break;
+      case '=':
+        if (g_check && mem[h0] != code[h0 % T]) return;
+        if (g_check && g_seen) (*g_seen)[mem[h0]] = true;
+        break;
       case '[':
         if (!mem[h0]) {
           int depth = 1;
@@ -371,7 +382,73 @@ static int Plant(char **v) {
   return 0;
 }
 
-static int Run(char **v) {
+// The badge of a copier that checks: the bytes its '=' finds equal while it
+// copies its own kind, sorted. Empty if p does not check. p checks if, with '='
+// working, it copies its own kind but not noise, and with every '=' blanked it
+// copies anything. Needs g_check.
+static std::string Badge(const Prog &p) {
+  Prog blanked = p;
+  for (auto &b : blanked) if (b == '=') b = 'o';
+  if (blanked == p || Ability(p) != 2 || Ability(blanked) != 1) return "";
+  const Prog m = Mirror(p);
+  std::array<bool, 256> seen{};
+  for (const Prog *a : {&p, &m})
+    for (const Prog *b : {&p, &m}) {
+      if (!Copies(*a, *b)) continue;
+      uint8_t mem[2 * T] = {};
+      memcpy(mem, b->data(), T);
+      g_seen = &seen;
+      Execute(a->data(), T, mem, T);
+      g_seen = nullptr;
+    }
+  std::string out;
+  for (int i = 0; i < 256; i++) if (seen[i]) out += (char)i;
+  return out;
+}
+
+// One line of OUT.badges.csv.
+static void Census(FILE *f, int epoch, const std::vector<Prog> &cell,
+                   const std::vector<uint8_t> &occ) {
+  static std::unordered_map<Prog, std::pair<uint8_t, std::string>, ProgHash> known;
+  if (known.size() > 1000000) known.clear();
+  const bool was = g_check;
+  g_check = true;
+  long copiers = 0, checkers = 0;
+  std::map<std::string, long> badges;
+  for (size_t i = 0; i < cell.size(); i++) {
+    if (!occ[i]) continue;
+    auto it = known.find(cell[i]);
+    if (it == known.end())
+      it = known.emplace(cell[i], std::make_pair((uint8_t)Ability(cell[i]), Badge(cell[i]))).first;
+    copiers += CanCopy(it->second.first);
+    if (it->second.second.empty()) continue;
+    checkers++;
+    badges[it->second.second]++;
+  }
+  g_check = was;
+  std::vector<std::pair<long, std::string>> top;
+  for (auto &b : badges) top.push_back({-b.second, b.first});
+  std::sort(top.begin(), top.end());
+  fprintf(f, "%d,%ld,%ld,%zu", epoch, copiers, checkers, badges.size());
+  for (size_t k = 0; k < 5; k++) {
+    fputc(',', f);
+    if (k >= top.size()) { fputc(',', f); continue; }
+    for (unsigned char ch : top[k].second) fprintf(f, "%02x", ch);
+    fprintf(f, ",%ld", -top[k].first);
+  }
+  fputc('\n', f);
+  fflush(f);
+}
+
+static void SaveMap(const std::string &path, int epoch, const std::vector<Prog> &cell) {
+  FILE *f = fopen(path.c_str(), "wb");
+  uint64_t h[3] = {(uint64_t)epoch, cell.size(), 1};
+  fwrite(h, 8, 3, f);
+  fwrite(cell.data(), T, cell.size(), f);
+  fclose(f);
+}
+
+static int Run(char **v, bool trial = false) {
   const bool self = !strcmp(v[2], "self"), mixed = !strcmp(v[3], "mixed");
   if ((!self && strcmp(v[2], "other")) || (!mixed && strcmp(v[3], "map"))) {
     fprintf(stderr, "bad MODE or PLACE\n");
@@ -418,7 +495,13 @@ static int Run(char **v) {
                "births,births_free,distinct\n");
   long births = 0, births_free = 0;
   const int every = std::max(1, epochs / 200);
+  FILE *badge_log = trial ? fopen((out + ".badges.csv").c_str(), "w") : nullptr;
+  if (trial && !badge_log) { perror(out.c_str()); return 1; }
+  if (trial) fprintf(badge_log, "epoch,copiers,checkers,badges,badge1,n1,badge2,n2,"
+                                "badge3,n3,badge4,n4,badge5,n5\n");
   for (int e = 0; e <= epochs; e++) {
+    if (trial && e % 2000 == 0) Census(badge_log, e, cell, occ);
+    if (trial && e == 20000) SaveMap(out + ".r20000.dat", e, cell);
     if (e % every == 0) {
       long c[4] = {}, f5 = 0, f20 = 0, alive = 0;
       std::unordered_map<Prog, int, ProgHash> kinds;
@@ -463,15 +546,23 @@ static int Run(char **v) {
       }
   }
   fclose(log);
-  FILE *f = fopen((out + ".dat").c_str(), "wb");
-  uint64_t h[3] = {(uint64_t)epochs, (uint64_t)n, 1};
-  fwrite(h, 8, 3, f);
-  fwrite(cell.data(), T, n, f);
-  fclose(f);
-  f = fopen((out + ".idle").c_str(), "wb");
+  if (badge_log) fclose(badge_log);
+  SaveMap(out + ".dat", epochs, cell);
+  FILE *f = fopen((out + ".idle").c_str(), "wb");
   fwrite(idle.data(), 4, n, f);
   fclose(f);
   return 0;
+}
+
+static int Trial(char **v) {
+  if (strcmp(v[2], "on") && strcmp(v[2], "off")) {
+    fprintf(stderr, "bad CHECK\n");
+    return 1;
+  }
+  g_check = !strcmp(v[2], "on");
+  char other[] = "other", place[] = "map";
+  char *w[] = {v[0], v[1], other, place, v[3], v[4], v[5], v[6], v[7], v[8], v[9]};
+  return Run(w, true);
 }
 
 static int Badges(const std::string &path) {
@@ -622,6 +713,9 @@ static int Test() {
     ExecuteFast(a.data(), other);
     CHECK(!memcmp(mem, other, sizeof mem));
   }
+  // The badge read from the code is the planted one; a twin has none.
+  CHECK(Badge(chk) == "K" && Badge(Planted(true, 'L')) == "L" && Badge(twin).empty());
+  CHECK(Badge(push).empty() && Badge(junk).empty());
   g_check = false;
   printf("all tests passed\n");
   return 0;
@@ -640,8 +734,16 @@ static int Stock() {
 
 int main(int c, char **v) {
   if (c == 11 && !strcmp(v[1], "run")) return Run(v);
+  if (c == 10 && !strcmp(v[1], "trial")) return Trial(v);
   if (c == 10 && !strcmp(v[1], "plant")) return Plant(v);
   if (c == 3 && !strcmp(v[1], "badges")) return Badges(v[2]);
+  if (c == 3 && !strcmp(v[1], "census")) {
+    const auto map = LoadSoup(v[2]);
+    std::vector<uint8_t> occ;
+    for (auto &p : map) occ.push_back(!Empty(p));
+    Census(stdout, 0, map, occ);
+    return 0;
+  }
   if (c == 3 && !strcmp(v[1], "transplant")) return Transplant(v[2]);
   if (c == 3 && !strcmp(v[1], "who")) return Who(v[2]);
   if (c == 2 && !strcmp(v[1], "test")) return Test();
