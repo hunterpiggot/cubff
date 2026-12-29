@@ -13,6 +13,13 @@
 // Usage:
 //   neighbour_copy_scout run MODE PLACE DEATH SEED EPOCHS SIDE MUT START.dat OUT
 //     MODE other|self, PLACE map|mixed (mixed: B and C drawn from anywhere)
+//   neighbour_copy_scout plant WHO CHECK DEATH SEED EPOCHS MUT MAP.dat OUT
+//     continues a finished map (new rule) after replacing 1% of the living
+//     programs, at random places, with hand-written ones.
+//     WHO both|checker|twin (both: 1% of each). CHECK on|off: does '=' work?
+//     '=' compares the byte under head 0 with A's own byte at the same spot and
+//     stops the program if they differ. Off, it is a comment, as in stock BFF.
+//     A twin is the same program with a comment in place of its '='.
 //   neighbour_copy_scout transplant START.dat   how many programs copy, by mode
 //   neighbour_copy_scout who RUN.dat   who copies whom among 600 survivors
 //   neighbour_copy_scout test
@@ -30,6 +37,7 @@
 
 constexpr int T = 64;
 constexpr int kSteps = 8192;
+static bool g_check = false;  // is '=' a command?
 using Prog = std::array<uint8_t, T>;
 
 struct Rng {
@@ -63,6 +71,7 @@ static void Execute(const uint8_t *code, int code_len, uint8_t *mem,
       case '-': if (h0 >= write_from) mem[h0]--; break;
       case '.': if (h1 >= write_from) mem[h1] = mem[h0]; break;
       case ',': if (h0 >= write_from) mem[h0] = mem[h1]; break;
+      case '=': if (g_check && mem[h0] != code[h0 % T]) return; break;
       case '[':
         if (!mem[h0]) {
           int depth = 1;
@@ -99,7 +108,7 @@ static void ExecuteFast(const uint8_t *code, uint8_t *mem) {
   Op op[T + 1];
   int n = 0, open[T], depth = 0, last = -1;
   for (int i = 0; i < T; i++) {
-    if (!code[i] || !strchr("[]+-.,<>{}", code[i])) continue;
+    if (!code[i] || !strchr(g_check ? "[]+-.,<>{}=" : "[]+-.,<>{}", code[i])) continue;
     op[n] = {code[i], -1, (uint8_t)(i - last)};
     if (code[i] == '[') open[depth++] = n;
     if (code[i] == ']' && depth > 0) {
@@ -130,6 +139,7 @@ static void ExecuteFast(const uint8_t *code, uint8_t *mem) {
       case '-': put(h0, mem[h0] - 1); break;
       case '.': put(h1, mem[h0]); break;
       case ',': put(h0, mem[h1]); break;
+      case '=': if (mem[h0] != code[h0 % T]) return; break;
       case '[': if (!mem[h0]) { if (op[k].jump < 0) return; k = op[k].jump; } break;
       case ']':
         if (mem[h0]) {
@@ -246,6 +256,112 @@ static std::vector<Prog> LoadSoup(const char *path) {
   if (fread(s.data(), T, s.size(), f) != s.size()) { perror(path); exit(1); }
   fclose(f);
   return s;
+}
+
+// Hand-written copiers. Reads the same in both directions, because every copy is
+// a mirror image. First byte: the badge. The checker copies a neighbour only if
+// that neighbour's first byte equals its own badge.
+static Prog Planted(bool checker) {
+  Prog p;
+  p.fill('o');
+  memcpy(p.data(), checker ? "K=[{.>]" : "Ko[{.>]", 7);
+  for (int i = 0; i < T / 2; i++) p[T - 1 - i] = p[i];
+  return p;
+}
+
+// Continues a finished map with planted programs, following who descends from
+// whom (a child belongs to the line of the neighbour that was copied).
+static int Plant(char **v) {
+  const std::string who = v[2], out = v[9];
+  g_check = !strcmp(v[3], "on");
+  const double death = atof(v[4]), mut = atof(v[7]);
+  const int epochs = atoi(v[6]);
+  std::vector<Prog> cell = LoadSoup(v[8]);
+  const int n = cell.size();
+  int side = 1;
+  while (side * side < n) side++;
+  if (side * side != n || (who != "both" && who != "checker" && who != "twin")) {
+    fprintf(stderr, "bad MAP or WHO\n");
+    return 1;
+  }
+  Rng rng(atoll(v[5]));
+  enum { kResident, kChecker, kTwin };
+  std::vector<uint8_t> occ(n), line(n, kResident), ability(n, 0);
+  std::unordered_map<Prog, uint8_t, ProgHash> known;
+  auto ability_of = [&](const Prog &p) {
+    auto it = known.find(p);
+    if (it != known.end()) return it->second;
+    if (known.size() > 2000000) known.clear();
+    return known[p] = Ability(p);
+  };
+  long alive = 0;
+  for (int i = 0; i < n; i++) alive += occ[i] = !Empty(cell[i]);
+  const long each = alive / 100;
+  for (int l : {kChecker, kTwin}) {
+    if ((l == kChecker && who == "twin") || (l == kTwin && who == "checker")) continue;
+    for (long k = 0; k < each;) {
+      const int i = rng.below(n);
+      if (!occ[i] || line[i] != kResident) continue;
+      cell[i] = Planted(l == kChecker);
+      line[i] = l;
+      k++;
+    }
+  }
+  for (int i = 0; i < n; i++) if (occ[i]) ability[i] = ability_of(cell[i]);
+
+  FILE *log = fopen((out + ".csv").c_str(), "w");
+  if (!log) { perror(out.c_str()); return 1; }
+  fprintf(log, "epoch,alive,resident_copy,resident_free,checker_any,checker_picky,"
+               "checker_free,twin_any,twin_picky,twin_free,debris,births\n");
+  static const int dx[8] = {-1, 0, 1, -1, 1, -1, 0, 1};
+  static const int dy[8] = {-1, -1, -1, 0, 0, 1, 1, 1};
+  long births = 0;
+  const int every = std::max(1, epochs / 200);
+  for (int e = 0;; e++) {
+    if (e % every == 0 || e == epochs) {
+      long c[3][4] = {};
+      alive = 0;
+      for (int i = 0; i < n; i++)
+        if (occ[i]) { alive++; c[line[i]][ability[i]]++; }
+      fprintf(log, "%d,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld\n", e, alive,
+              c[0][1] + c[0][2], c[0][0], c[1][1], c[1][2], c[1][0], c[2][1],
+              c[2][2], c[2][0], c[0][3] + c[1][3] + c[2][3], births);
+      fflush(log);
+      births = 0;
+    }
+    if (e == epochs || alive < 2) break;
+    for (int k = 0; k < n; k++) {
+      const int a = rng.below(n);
+      if (!occ[a]) continue;
+      const int d1 = rng.below(8), d2 = (d1 + 1 + rng.below(7)) % 8;
+      auto at = [&](int d) {
+        return (a / side + dy[d] + side) % side * side + (a % side + dx[d] + side) % side;
+      };
+      const int b = at(d1), c = at(d2);
+      if (!occ[b] || occ[c]) continue;
+      Prog child = Birth(cell[a], cell[b]);
+      if (Empty(child)) continue;
+      for (auto &x : child) if (rng.unit() < mut) x = rng.next() >> 56;
+      if (Empty(child)) continue;
+      cell[c] = child;
+      occ[c] = 1;
+      line[c] = line[b];
+      ability[c] = ability_of(child);
+      births++;
+    }
+    for (int i = 0; i < n; i++)
+      if (occ[i] && rng.unit() < death) { occ[i] = 0; cell[i].fill(0); line[i] = 0; }
+  }
+  fclose(log);
+  FILE *f = fopen((out + ".dat").c_str(), "wb");
+  uint64_t h[3] = {(uint64_t)epochs, (uint64_t)n, 1};
+  fwrite(h, 8, 3, f);
+  fwrite(cell.data(), T, n, f);
+  fclose(f);
+  f = fopen((out + ".line").c_str(), "wb");
+  fwrite(line.data(), 1, n, f);
+  fclose(f);
+  return 0;
 }
 
 static int Run(char **v) {
@@ -450,6 +566,28 @@ static int Test() {
   CHECK(Mirror(Mirror(b)) == b && Alike(b, Mirror(b)) == T);
   for (int i = 0; i < T; i++) m[i] = b[(i + 5) % T];
   CHECK(Alike(m, b) == T && Alike(Mirror(m), b) == T);
+  // '=': off it changes nothing; on, a checker copies only its own badge.
+  const Prog chk = Planted(true), twin = Planted(false);
+  Prog badge = b;
+  badge[0] = 'K';
+  CHECK(chk == Mirror(chk) && Birth(chk, b) == Mirror(b));
+  g_check = true;
+  CHECK(Birth(chk, b) == Prog{} && Birth(chk, junk) == Prog{});
+  CHECK(Birth(chk, badge) == Mirror(badge));
+  CHECK(Birth(chk, chk) == chk && Birth(chk, twin) == twin);
+  CHECK(Birth(twin, b) == Mirror(b) && Birth(twin, chk) == chk);
+  CHECK(Ability(chk) == 2 && Ability(twin) == 1);
+  for (int k = 0; k < 20000; k++) {
+    uint8_t mem[2 * T], other[2 * T];
+    Prog a;
+    for (auto &x : a) x = "[]+-.,<>{}==ab"[r.below(14)];
+    for (int i = 0; i < 2 * T; i++) mem[i] = r.below(3) ? a[i % T] : r.next();
+    memcpy(other, mem, sizeof mem);
+    Execute(a.data(), T, mem, T);
+    ExecuteFast(a.data(), other);
+    CHECK(!memcmp(mem, other, sizeof mem));
+  }
+  g_check = false;
   printf("all tests passed\n");
   return 0;
 }
@@ -467,6 +605,7 @@ static int Stock() {
 
 int main(int c, char **v) {
   if (c == 11 && !strcmp(v[1], "run")) return Run(v);
+  if (c == 10 && !strcmp(v[1], "plant")) return Plant(v);
   if (c == 3 && !strcmp(v[1], "transplant")) return Transplant(v[2]);
   if (c == 3 && !strcmp(v[1], "who")) return Who(v[2]);
   if (c == 2 && !strcmp(v[1], "test")) return Test();
