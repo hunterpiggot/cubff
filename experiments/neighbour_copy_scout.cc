@@ -32,6 +32,7 @@
 //     or off. Every 2,000 rounds OUT.badges.csv gets the number of copiers that
 //     check (judged with '=' working, whatever CHECK is) and the commonest
 //     badges in hex. The map at round 20,000 is kept as OUT.r20000.dat.
+//   neighbour_copy_scout pairs MAP.dat    do the two commonest badges copy each other?
 //   neighbour_copy_scout census MAP.dat   one such line for a finished map
 //   neighbour_copy_scout test
 #include <algorithm>
@@ -440,6 +441,62 @@ static void Census(FILE *f, int epoch, const std::vector<Prog> &cell,
   fflush(f);
 }
 
+// For the two commonest badges X and Y of a map: do their owners copy each
+// other, does the badge breed true, and whom do they copy among freeloaders?
+static int Pairs(const char *path) {
+  g_check = true;
+  std::map<std::string, std::vector<Prog>> own;
+  std::vector<Prog> idle;
+  std::unordered_map<Prog, std::string, ProgHash> known;
+  std::unordered_map<Prog, int, ProgHash> ab;
+  Rng r(7);
+  auto map = LoadSoup(path);
+  for (size_t i = map.size(); i > 1; i--) std::swap(map[i - 1], map[r.below(i)]);
+  for (const Prog &p : map) {
+    if (Empty(p)) continue;
+    auto it = known.find(p);
+    if (it == known.end()) { it = known.emplace(p, Badge(p)).first; ab[p] = Ability(p); }
+    if (!it->second.empty()) own[it->second].push_back(p);
+    else if (ab[p] == 0) idle.push_back(p);
+  }
+  std::vector<std::pair<long, std::string>> top;
+  for (auto &b : own) top.push_back({-(long)b.second.size(), b.first});
+  std::sort(top.begin(), top.end());
+  const size_t cap = 300;
+  auto rate = [&](const std::vector<Prog> &a, const std::vector<Prog> &b) {
+    long n = 0, k = 0;
+    for (size_t i = 0; i < a.size() && i < cap; i++)
+      for (size_t j = 0; j < b.size() && j < cap; j += 10, k++) n += Copies(a[i], b[j]);
+    return k ? 100.0 * n / k : 0;
+  };
+  printf("%s freeloaders %zu\n", path, idle.size());
+  for (size_t x = 0; x < 2 && x < top.size(); x++) {
+    const auto &px = own[top[x].second];
+    for (unsigned char ch : top[x].second) printf("  %02x", ch);
+    printf(" n=%zu copies", px.size());
+    for (size_t y = 0; y < 2 && y < top.size(); y++) printf(" badge%zu %.0f%%", y + 1, rate(px, own[top[y].second]));
+    printf(" freeloaders %.0f%%", rate(px, idle));
+    long same = 0, n = 0;
+    std::map<std::string, int> kids;
+    for (size_t i = 0; i < px.size() && i < cap; i++) {
+      const Prog c = Birth(px[i], px[i]);
+      if (Empty(c)) continue;
+      const std::string b = Badge(c);
+      n++; same += b == top[x].second; kids[b]++;
+    }
+    printf("; child keeps badge %ld of %ld\n     ", same, n);
+    std::map<Prog, int> count;
+    for (auto &p : px) count[p]++;
+    const Prog *best = nullptr;
+    int bn = 0;
+    for (auto &c : count) if (c.second > bn) { bn = c.second; best = &c.first; }
+    for (uint8_t b : *best) putchar(b > 32 && b < 127 ? b : '_');
+    printf(" (%d alike)\n", bn);
+  }
+  g_check = false;
+  return 0;
+}
+
 static void SaveMap(const std::string &path, int epoch, const std::vector<Prog> &cell) {
   FILE *f = fopen(path.c_str(), "wb");
   uint64_t h[3] = {(uint64_t)epoch, cell.size(), 1};
@@ -737,6 +794,7 @@ int main(int c, char **v) {
   if (c == 10 && !strcmp(v[1], "trial")) return Trial(v);
   if (c == 10 && !strcmp(v[1], "plant")) return Plant(v);
   if (c == 3 && !strcmp(v[1], "badges")) return Badges(v[2]);
+  if (c == 3 && !strcmp(v[1], "pairs")) return Pairs(v[2]);
   if (c == 3 && !strcmp(v[1], "census")) {
     const auto map = LoadSoup(v[2]);
     std::vector<uint8_t> occ;
