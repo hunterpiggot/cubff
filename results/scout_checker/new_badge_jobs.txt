@@ -1,0 +1,15 @@
+plant badge on 0.03 26 20000 0.000244140625 MAPS/both_on_d0.03_soup2_r1.dat OUT/badge_soup2_r1
+plant badge on 0.03 76 20000 0.000244140625 MAPS/both_on_d0.03_soup7_r1.dat OUT/badge_soup7_r1
+plant badge on 0.03 116 20000 0.000244140625 MAPS/both_on_d0.03_soup11_r1.dat OUT/badge_soup11_r1
+plant badge on 0.03 126 20000 0.000244140625 MAPS/both_on_d0.03_soup12_r1.dat OUT/badge_soup12_r1
+plant badge on 0.03 156 20000 0.000244140625 MAPS/both_on_d0.03_soup15_r1.dat OUT/badge_soup15_r1
+plant badge on 0.03 27 20000 0.000244140625 MAPS/both_on_d0.03_soup2_r2.dat OUT/badge_soup2_r2
+plant badge on 0.03 77 20000 0.000244140625 MAPS/both_on_d0.03_soup7_r2.dat OUT/badge_soup7_r2
+plant badge on 0.03 117 20000 0.000244140625 MAPS/both_on_d0.03_soup11_r2.dat OUT/badge_soup11_r2
+plant badge on 0.03 127 20000 0.000244140625 MAPS/both_on_d0.03_soup12_r2.dat OUT/badge_soup12_r2
+plant badge on 0.03 157 20000 0.000244140625 MAPS/both_on_d0.03_soup15_r2.dat OUT/badge_soup15_r2
+plant badge on 0.03 28 20000 0.000244140625 MAPS/both_on_d0.03_soup2_r3.dat OUT/badge_soup2_r3
+plant badge on 0.03 78 20000 0.000244140625 MAPS/both_on_d0.03_soup7_r3.dat OUT/badge_soup7_r3
+plant badge on 0.03 118 20000 0.000244140625 MAPS/both_on_d0.03_soup11_r3.dat OUT/badge_soup11_r3
+plant badge on 0.03 128 20000 0.000244140625 MAPS/both_on_d0.03_soup12_r3.dat OUT/badge_soup12_r3
+plant badge on 0.03 158 20000 0.000244140625 MAPS/both_on_d0.03_soup15_r3.dat OUT/badge_soup15_r3

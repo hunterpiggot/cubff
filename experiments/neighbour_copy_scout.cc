@@ -19,9 +19,14 @@
 //     WHO both|checker|twin (both: 1% of each). CHECK on|off: does '=' work?
 //     '=' compares the byte under head 0 with A's own byte at the same spot and
 //     stops the program if they differ. Off, it is a comment, as in stock BFF.
+//     WHO badge: 1% checkers with a new badge, L (logged as checker), and 1%
+//     fresh checkers with the usual badge, K (logged as twin).
 //     A twin is the same program with a comment in place of its '='.
 //   neighbour_copy_scout transplant START.dat   how many programs copy, by mode
 //   neighbour_copy_scout who RUN.dat   who copies whom among 600 survivors
+//   neighbour_copy_scout badges MAP.dat   judged with '=' working: how many
+//     copiers check, and does blanking their '=' make them copy anything?
+//     Planted lines are left out when MAP.line exists.
 //   neighbour_copy_scout test
 #include <array>
 #include <cassert>
@@ -261,10 +266,11 @@ static std::vector<Prog> LoadSoup(const char *path) {
 // Hand-written copiers. Reads the same in both directions, because every copy is
 // a mirror image. First byte: the badge. The checker copies a neighbour only if
 // that neighbour's first byte equals its own badge.
-static Prog Planted(bool checker) {
+static Prog Planted(bool checker, char badge = 'K') {
   Prog p;
   p.fill('o');
   memcpy(p.data(), checker ? "K=[{.>]" : "Ko[{.>]", 7);
+  p[0] = badge;
   for (int i = 0; i < T / 2; i++) p[T - 1 - i] = p[i];
   return p;
 }
@@ -280,7 +286,7 @@ static int Plant(char **v) {
   const int n = cell.size();
   int side = 1;
   while (side * side < n) side++;
-  if (side * side != n || (who != "both" && who != "checker" && who != "twin")) {
+  if (side * side != n || (who != "both" && who != "badge" && who != "checker" && who != "twin")) {
     fprintf(stderr, "bad MAP or WHO\n");
     return 1;
   }
@@ -302,7 +308,8 @@ static int Plant(char **v) {
     for (long k = 0; k < each;) {
       const int i = rng.below(n);
       if (!occ[i] || line[i] != kResident) continue;
-      cell[i] = Planted(l == kChecker);
+      cell[i] = who != "badge" ? Planted(l == kChecker)
+                                : Planted(true, l == kChecker ? 'L' : 'K');
       line[i] = l;
       k++;
     }
@@ -467,6 +474,34 @@ static int Run(char **v) {
   return 0;
 }
 
+static int Badges(const std::string &path) {
+  g_check = true;
+  const auto s = LoadSoup(path.c_str());
+  std::vector<uint8_t> line(s.size(), 0);
+  if (FILE *f = fopen((path.substr(0, path.size() - 3) + "line").c_str(), "rb")) {
+    if (fread(line.data(), 1, line.size(), f) != line.size()) return 1;
+    fclose(f);
+  }
+  std::map<Prog, int> count;
+  for (size_t i = 0; i < s.size(); i++)
+    if (!line[i] && !Empty(s[i])) count[s[i]]++;
+  long k[4] = {}, freed = 0, copier_has = 0;
+  for (auto &x : count) {
+    const int a = Ability(x.first);
+    k[a] += x.second;
+    Prog q = x.first;
+    int eq = 0;
+    for (auto &b : q) if (b == '=') { b = 'o'; eq = 1; }
+    copier_has += CanCopy(a) ? eq * x.second : 0;
+    if (a == 2 && Ability(q) == 1) freed += x.second;
+  }
+  printf("%s copy anything %ld, check %ld (of these, copy anything once '=' is "
+         "blanked: %ld), copiers with any '=' %ld, free %ld\n", path.c_str(),
+         k[1], k[2], freed, copier_has, k[0]);
+  g_check = false;
+  return 0;
+}
+
 static int Transplant(const char *path) {
   const auto s = LoadSoup(path);
   long k[4] = {}, forward = 0;
@@ -606,6 +641,7 @@ static int Stock() {
 int main(int c, char **v) {
   if (c == 11 && !strcmp(v[1], "run")) return Run(v);
   if (c == 10 && !strcmp(v[1], "plant")) return Plant(v);
+  if (c == 3 && !strcmp(v[1], "badges")) return Badges(v[2]);
   if (c == 3 && !strcmp(v[1], "transplant")) return Transplant(v[2]);
   if (c == 3 && !strcmp(v[1], "who")) return Who(v[2]);
   if (c == 2 && !strcmp(v[1], "test")) return Test();
