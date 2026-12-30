@@ -1,0 +1,270 @@
+first_soup2_w2_r1.dat freeloaders 4068
+  63 n=27518 copies badge1 96% badge2 0% freeloaders 51%; child keeps badge 288 of 289
+     ccc_=!__!__[__k____<S_,S_}__%s_L_5']_L6_6__$_}#_,__<1Y___K[__=_c (153 alike)
+  01 n=26194 copies badge1 0% badge2 98% freeloaders 46%; child keeps badge 294 of 296
+     __&_|Lz1N$B=[_______<Y_,LL}_____v^__]__kHZ8}?_,__<@__/___[S_=|__ (109 alike)
+first_soup2_w2_r2.dat freeloaders 3794
+  63 n=29344 copies badge1 96% badge2 0% freeloaders 74%; child keeps badge 289 of 290
+     c___=$A_[______g<__,_q}__R_l__6_]__C____T__}__,Y_<__t__[__=__ccc (112 alike)
+  01 n=22409 copies badge1 0% badge2 97% freeloaders 23%; child keeps badge 290 of 294
+     __(j_6=_U[___S__<__,_8}_*&__h_]____@_u__}_,^n<___Z_z;[=_Nc-oU___ (235 alike)
+first_soup2_w2_r3.dat freeloaders 3633
+  63 n=31181 copies badge1 97% badge2 0% freeloaders 64%; child keeps badge 290 of 293
+     c7=!____[__k#G__<__,__}|#__KL_R']C_6_6__4_}n_,__<______[__=_cccc (135 alike)
+  01 n=23385 copies badge1 0% badge2 97% freeloaders 32%; child keeps badge 292 of 294
+     _[Nz____=[kc_____<_w_0,}C_9__~___]~'___1_}_7,h_<_______[)_=_____ (132 alike)
+first_soup2_w4_r1.dat freeloaders 3935
+  01 n=27312 copies badge1 95% badge2 0% freeloaders 67%; child keeps badge 286 of 290
+     __=__[_^a_O%b<__,j_}_X_____61_]_6__^U__n}_D,__<__`_H_z[_'c_a_=__ (170 alike)
+  63 n=26078 copies badge1 0% badge2 97% freeloaders 29%; child keeps badge 291 of 296
+     c__d=~[_Z_____<b_,__}y______36]'_'Q_4_?__}_2,__<_______[=__$ccLc (198 alike)
+first_soup2_w4_r2.dat freeloaders 3618
+  01 n=31772 copies badge1 98% badge2 0% freeloaders 55%; child keeps badge 292 of 297
+     _____:=__[9___y_<_M,rO}_tC__;6]__6__K__}__,_F<U___?_&[____='____ (179 alike)
+  63 n=22717 copies badge1 0% badge2 96% freeloaders 42%; child keeps badge 287 of 290
+     cj)cC=e_[___<__,%_}_____`;_6]M__L___j_}L_,__<T___6[____e=d_A_c_c (117 alike)
+first_soup2_w4_r3.dat freeloaders 3961
+  63 n=35733 copies badge1 96% badge2 0% freeloaders 67%; child keeps badge 287 of 290
+     c_t=__["O__<__,_b}A___W^__Q]_6___(W__}L_,_5<_6jD_['_h_=(cC__cccc (182 alike)
+  01 n=16431 copies badge1 0% badge2 98% freeloaders 30%; child keeps badge 289 of 298
+     _______U=__7z[&___z_U<F_,D_}__K__6#_]6___CE_}Or,M?<yyP`_9[__=___ (214 alike)
+first_soup11_w1_r1.dat freeloaders 3151
+  55 n=27511 copies badge1 95% badge2 0% freeloaders 48%; child keeps badge 287 of 290
+     UU___I_U_2K__-_U____G_______,!{___=[._>{]{>,.[___{J=UUU$SUUU_W_U (254 alike)
+  40 n=25746 copies badge1 0% badge2 98% freeloaders 49%; child keeps badge 294 of 298
+     @U9U____b__5q___d_=_____<____Q___,d_____[.l>{]{>_.[TdN{=______U@ (124 alike)
+first_soup11_w1_r2.dat freeloaders 3608
+  55 n=33210 copies badge1 97% badge2 0% freeloaders 75%; child keeps badge 292 of 295
+     UUUUU___~IAJ_2___==_____g___R___,!{___=[._>{]{>,.[Zu_{_=__UU_UUU (139 alike)
+  40 n=20596 copies badge1 0% badge2 97% freeloaders 23%; child keeps badge 288 of 292
+     @U_/GG_Ub__5W_ps__=_____<n___Q___,d_____[._>{]{>,.[_\N{=______U@ (222 alike)
+first_soup11_w1_r3.dat freeloaders 4376
+  55 n=29921 copies badge1 98% badge2 0% freeloaders 33%; child keeps badge 295 of 296
+     U_UUUUU_:__9_,62___==U&_,0g__n___!,!{____[._>{]{>,.[Ju_{_=q_UUUU (164 alike)
+  40 n=20279 copies badge1 0% badge2 95% freeloaders 64%; child keeps badge 286 of 287
+     @U9_G_-Ab__5_Q____=_____<X___Q___,d_____[.l>{]{>_.[___{=__*_T__@ (142 alike)
+first_soup12_w1_r1.dat freeloaders 5790
+  01 n=33937 copies badge1 97% badge2 0% freeloaders 65%; child keeps badge 289 of 294
+     _____s#___$=,__[_{.>C_r__-<I__>_]f_>___<___`__>.{o&q_[=___T_____ (208 alike)
+  19 n=17401 copies badge1 0% badge2 94% freeloaders 28%; child keeps badge 281 of 287
+     _&H._______0=&=m[_{.>s]_~D_<___>y]8I>_9_<U_X2__>.{_&_h[=_uC_H_+_ (230 alike)
+first_soup12_w1_r2.dat freeloaders 5619
+  01 n=35976 copies badge1 98% badge2 0% freeloaders 59%; child keeps badge 293 of 297
+     _____6T__=[_!&_{.>b____i<_9_>__]g>_;_<-_f___>.{_[m=,@__j_X9_s___ (165 alike)
+  19 n=16811 copies badge1 0% badge2 95% freeloaders 38%; child keeps badge 284 of 287
+     _+n_V___=[m_&_{.>__U_|_<_9_>I_]y>_;_<___F_s>.{y[m=F_fT__X__[____ (164 alike)
+first_soup12_w1_r3.dat freeloaders 5868
+  01 n=28771 copies badge1 98% badge2 0% freeloaders 52%; child keeps badge 294 of 296
+     ______5__d_8=_%_[y{.>s_r_D-<P__>Z]8'>___<_)w__r>.{z___[=_____&__ (139 alike)
+  19 n=23596 copies badge1 0% badge2 96% freeloaders 35%; child keeps badge 288 of 290
+     ___4______=[__&_{.>5_`U`_<___>__]y>2__<_D__5R>.{_[___=__~_______ (211 alike)
+first_soup12_w2_r1.dat freeloaders 5538
+  3d n=27891 copies badge1 95% badge2 0% freeloaders 54%; child keeps badge 286 of 287
+     =F__G%?$______i__[_{.>X_f___<Q_$>_]__>_v_<_kWW__>.{__E_[______*= (116 alike)
+  ff n=26535 copies badge1 0% badge2 96% freeloaders 39%; child keeps badge 289 of 292
+     ___=(_W_k_H____[){.>_M___P<__$>:]S_>,_m<___--2>c{_f__[A__=__^___ (155 alike)
+first_soup12_w2_r2.dat freeloaders 5116
+  3d n=34864 copies badge1 96% badge2 0% freeloaders 70%; child keeps badge 288 of 288
+     =S_____________C_[_{.>&____w<___>_]&_>_Q___)_____.{__[_U___,_C2= (136 alike)
+  ff n=20309 copies badge1 0% badge2 98% freeloaders 23%; child keeps badge 295 of 300
+     ____Z^_=___[__%_{.>__]___<___>_+]V>$kp<___A_]>.{)[______+___,=__ (169 alike)
+first_soup12_w2_r3.dat freeloaders 5482
+  3d n=32092 copies badge1 95% badge2 0% freeloaders 57%; child keeps badge 285 of 288
+     =_+_.__d____pN___[_{.>__A___<__$>_]&_>_____)_D_z_.{____[____`_[= (136 alike)
+  ff n=22566 copies badge1 0% badge2 97% freeloaders 33%; child keeps badge 292 of 293
+     __=_`_/[__&_{.>______<___>_&]_>_g_<`__A__>.{_[~C_________Ph+_=__ (225 alike)
+first_soup12_w3_r1.dat freeloaders 5132
+  2e n=25711 copies badge1 97% badge2 0% freeloaders 52%; child keeps badge 291 of 293
+     ..l....__3/>[__P=__<[_{.>____D_<__>_]__>___<`EW"_L>.{_[___=.__.. (144 alike)
+  2f n=25436 copies badge1 0% badge2 96% freeloaders 45%; child keeps badge 287 of 287
+     /_o______0P=___[_{.>__R___<__>M]__>__J<_)K___>.{_[__Vj=___._/D// (141 alike)
+first_soup12_w3_r2.dat freeloaders 5056
+  2f n=34748 copies badge1 96% badge2 0% freeloaders 51%; child keeps badge 287 of 290
+     /.=_/__/_=_3_[_{.__6_'4_YE_>3]__>__M<_%_rS_>.{H[__!_=,_.///_//// (170 alike)
+  2e n=18668 copies badge1 0% badge2 96% freeloaders 38%; child keeps badge 288 of 290
+     ._.....=_7#_[_{.>__V__#<___>__]_>_|<_D__w_>.{)[___=P6c6_Q_..(.H. (172 alike)
+first_soup12_w3_r3.dat freeloaders 5360
+  2e n=28414 copies badge1 99% badge2 0% freeloaders 49%; child keeps badge 296 of 296
+     ....__.t._____=___[_{.>___uD%<|_>_]__>s__<___V_x>.{_[__7_=__.... (202 alike)
+  2f n=25390 copies badge1 0% badge2 96% freeloaders 48%; child keeps badge 288 of 289
+     //_/_/./_//_=___[_{.>______<__>!]__>___<_UPr__>.{_[__[u=_._//-// (138 alike)
+first_soup15_w1_r1.dat freeloaders 3664
+  95 n=28075 copies badge1 94% badge2 0% freeloaders 44%; child keeps badge 282 of 285
+     _v=h______V__:M______W[_{\F.___z__>_]>Z_@._Lt._{"c\V___kR[_?=___ (156 alike)
+  2b n=27037 copies badge1 0% badge2 97% freeloaders 52%; child keeps badge 289 of 292
+     ++OSK=__[__H_L__{._____Z@>]_>e__jj_.D_{_[_fY__DqN_s_/Wm(_=__++_+ (115 alike)
+first_soup15_w1_r2.dat freeloaders 3363
+  95 n=30082 copies badge1 95% badge2 0% freeloaders 60%; child keeps badge 286 of 286
+     __=_5_____G__)___K_f__[_{__.__Y__)>_]>_6___1_._{"______o_[_C=N__ (199 alike)
+  2b n=24363 copies badge1 0% badge2 98% freeloaders 36%; child keeps badge 293 of 296
+     ++_+++E=_[__vo_0{_.L_%B"6_>]_>_'q"_1.__{_[-_____w_Wp_EI_=__e___+ (230 alike)
+first_soup15_w1_r3.dat freeloaders 2907
+  2b n=28500 copies badge1 93% badge2 0% freeloaders 47%; child keeps badge 280 of 281
+     ++__=_5[_FIG___N______S_{__.J_Y_/_>_]>Z_@%\__._{O`__C[/R=B+r++++ (195 alike)
+  95 n=27089 copies badge1 0% badge2 94% freeloaders 44%; child keeps badge 282 of 283
+     _%=__[r__y__X_f{_._1__^6(>]_>)__r__._6{___z_____MW_HG[_2p_5h=_D_ (177 alike)
+first_soup15_w2_r1.dat freeloaders 3683
+  2d n=31450 copies badge1 94% badge2 0% freeloaders 60%; child keeps badge 282 of 283
+     -y___=_[___q_K{y.____9__>]_>____Z_.__{_[_f_4k|&U_u_G__9____=___- (194 alike)
+  2c n=23201 copies badge1 0% badge2 94% freeloaders 35%; child keeps badge 283 of 284
+     ,,,___,___H____oz___=__[_{_:.___2_#>_]>_H_C__.__{_/____[=_,__,,, (141 alike)
+first_soup15_w2_r2.dat freeloaders 3472
+  2d n=28975 copies badge1 95% badge2 0% freeloaders 41%; child keeps badge 286 of 287
+     -_:n=ZA___x_v__J_n_e4___[_{*D.c___/)>3]>8_e____._{_Ox___[.=\@_7- (133 alike)
+  2c n=25515 copies badge1 0% badge2 95% freeloaders 54%; child keeps badge 283 of 286
+     ,__'__t____Wce___TfW=__[e{_E.v_z__\>_]>l____X.!_{_G__Th[.=7__M3, (190 alike)
+first_soup15_w2_r3.dat freeloaders 3346
+  2c n=32953 copies badge1 96% badge2 0% freeloaders 74%; child keeps badge 287 of 292
+     ,,,,_X______=Wc____[e_z_T_{L_.m_e___>_]>____._u{______['=___,,,, (153 alike)
+  2d n=20652 copies badge1 0% badge2 94% freeloaders 22%; child keeps badge 283 of 285
+     -___=~____u_____NH,_F%f_[_{__._a_D__>_]>____N1_._{___2__[=\_D_-- (224 alike)
+first_soup15_w4_r1.dat freeloaders 3829
+  ff n=29682 copies badge1 95% badge2 0% freeloaders 44%; child keeps badge 284 of 285
+     ____=__x____K^_X_q_q_[_{Lm.____D\>_]>_`2___.__{q___L@[_jeX=^yjf_ (136 alike)
+  fe n=25441 copies badge1 0% badge2 96% freeloaders 51%; child keeps badge 288 of 288
+     ___K_____=_l^____eF=_[[{__.'____S>6]>.e_a__l__{_i_y__[__d___=___ (122 alike)
+first_soup15_w4_r2.dat freeloaders 3446
+  ff n=27111 copies badge1 93% badge2 0% freeloaders 50%; child keeps badge 280 of 283
+     ___z._=ejD[__Po__{__.______>]D>____`K.%f{_[[Y_.f______7___=_u___ (174 alike)
+  fe n=26252 copies badge1 0% badge2 95% freeloaders 44%; child keeps badge 286 of 286
+     _5_____=Or[__B)__{__d_____.>]6>p____\.__{_[___e___z__b_=_____K__ (144 alike)
+first_soup15_w4_r3.dat freeloaders 3691
+  fe n=28068 copies badge1 95% badge2 0% freeloaders 63%; child keeps badge 284 of 285
+     ______=__pb[u_M_|_{_V____xJ.>]_>1_F_p1.2_{_[__(__%S__`_=________ (145 alike)
+  ff n=25872 copies badge1 0% badge2 97% freeloaders 32%; child keeps badge 291 of 292
+     ____=y__2_s__5I__3__r[_{L_._0_UD_>_]>^_2__z.__{_____@[__e_=s+jf_ (202 alike)
+second_soup2_w2_r1.dat freeloaders 3391
+  01 n=31781 copies badge1 95% badge2 0% freeloaders 63%; child keeps badge 285 of 288
+     ____f=__[_v_/___<__,__}1_Ho__]_"__6#___}_@,_1<______[=_xN_z___Z_ (146 alike)
+  63 n=22014 copies badge1 0% badge2 97% freeloaders 33%; child keeps badge 293 of 298
+     cc_c_=__[kN___<__,__}_E__`L;___]_6_______}s,7,<_G_K5__[_A_t=_c_c (136 alike)
+second_soup2_w2_r2.dat freeloaders 4041
+  63 n=28225 copies badge1 95% badge2 0% freeloaders 57%; child keeps badge 284 of 287
+     c__=,_g~_1[__9_G__<s_,__}_____L_5L]_L6___K4_}y_,__<1_____[__=_cc (137 alike)
+  01 n=26477 copies badge1 0% badge2 96% freeloaders 39%; child keeps badge 289 of 292
+     __%__6=__[b___MX_<__,TP}_____hM]_$__@____}_,_n<__k_5__[=_N1_____ (96 alike)
+second_soup2_w2_r3.dat freeloaders 3583
+  01 n=26516 copies badge1 96% badge2 0% freeloaders 52%; child keeps badge 290 of 293
+     ___M_=_)[__'_d__<_h,p_}_1u__'_]__(~6)__C},r_ER<B__:yck[=__g_z___ (178 alike)
+  63 n=25972 copies badge1 0% badge2 97% freeloaders 45%; child keeps badge 291 of 292
+     c_%_=__[____:<__,__}_____D;___]_6__Tk___}s,7_<___K5T_[___t=d_ccc (159 alike)
+second_soup2_w4_r1.dat freeloaders 3435
+  01 n=31060 copies badge1 93% badge2 0% freeloaders 56%; child keeps badge 280 of 285
+     ___=*____,[___l_(_<_4,q_}U__'_L_6__]_____V&6e}__,_\<___o__M[__=_ (141 alike)
+  63 n=24017 copies badge1 0% badge2 97% freeloaders 39%; child keeps badge 292 of 293
+     c_d=V__[_AS_eo_<_m,_L}6R_______]_1z_!_3___}__,__<___Oq__[=_____c (139 alike)
+second_soup2_w4_r2.dat freeloaders 3338
+  01 n=32525 copies badge1 97% badge2 0% freeloaders 71%; child keeps badge 292 of 292
+     ___=__[T_____<\7,#O}_A_____6]_X6____M^}__,__<Uh___#_[_7__z=y____ (163 alike)
+  63 n=21232 copies badge1 0% badge2 98% freeloaders 26%; child keeps badge 293 of 294
+     ccQ__K=[__q____<__,__}___Q4__r__]_____(_R_}__,m_<NUe_S__[__V=d_c (146 alike)
+second_soup2_w4_r3.dat freeloaders 3983
+  63 n=31596 copies badge1 96% badge2 0% freeloaders 67%; child keeps badge 289 of 291
+     c_=_@C___[_____'#<__,__}$_(_D__6__]Z__^p_u_'}__,~t<____ni[[__=_c (153 alike)
+  01 n=18876 copies badge1 0% badge2 96% freeloaders 29%; child keeps badge 290 of 295
+     __=O_[____!?_<_V,j_}e_________]_____r__n}__,__<______m[Z__a~=L__ (195 alike)
+second_soup11_w1_r1.dat freeloaders 3345
+  55 n=28341 copies badge1 98% badge2 0% freeloaders 46%; child keeps badge 294 of 296
+     UUUU_UUUUUU_=J{___[.,>{]{>_.[=___{!,_______G__M_U_-__K2_UN____UU (120 alike)
+  40 n=26283 copies badge1 0% badge2 97% freeloaders 52%; child keeps badge 291 of 294
+     @U_UG____|________=v____<fQ______,d_v,__[.l>{]{>,.[_2N{=_____?U@ (168 alike)
+second_soup11_w1_r2.dat freeloaders 4320
+  40 n=35545 copies badge1 95% badge2 0% freeloaders 70%; child keeps badge 284 of 291
+     @U___k=UA_________=_____<____Q___,d__.t_[._>{]{>,.[-\_{=45_1__U@ (129 alike)
+  55 n=16434 copies badge1 0% badge2 97% freeloaders 26%; child keeps badge 291 of 293
+     UU_^____e_O_5_==U___i_1______r_{__*_[._>{]{>,.[Z__{J=__U_UUUU_UU (128 alike)
+second_soup11_w1_r3.dat freeloaders 4256
+  40 n=34244 copies badge1 97% badge2 0% freeloaders 74%; child keeps badge 291 of 294
+     @U_UGk_U___5_`p__:=1____<__t_Q_l_,d_____[._>{]{>,.[_=N{=__w__b_@ (151 alike)
+  55 n=18377 copies badge1 0% badge2 96% freeloaders 19%; child keeps badge 288 of 294
+     UUUUUUUU:__IY_6___Q_=____<_W______,!b_*__[.E>{]{>,.[Zu_{J=Ue6UUU (146 alike)
+second_soup12_w1_r1.dat freeloaders 4853
+  01 n=30309 copies badge1 96% badge2 0% freeloaders 48%; child keeps badge 288 of 292
+     ____0s.`u___8=,|_[y{.>sH_DD-<3_>y]_>g__<_xw___>.{_\s_[=#r__n____ (246 alike)
+  19 n=24048 copies badge1 0% badge2 95% freeloaders 41%; child keeps badge 285 of 289
+     _&_=[_____D___=m[^{.>_]_~s_<___>y]8_>_K_<UL_2__>.{_&_h[=_u__`e+_ (165 alike)
+second_soup12_w1_r2.dat freeloaders 5618
+  01 n=35469 copies badge1 94% badge2 0% freeloaders 65%; child keeps badge 289 of 296
+     _______3_=[__h_{.>___w_1<Y9_>_e]_>__v<-DVr__>.{y[_=______^9.E___ (151 alike)
+  19 n=17619 copies badge1 0% badge2 98% freeloaders 30%; child keeps badge 295 of 296
+     __A_____F:_=[_M__{.>$2&_)_<___>__]_>J__<_D_wt_>.{_[___=____j\___ (124 alike)
+second_soup12_w1_r3.dat freeloaders 5945
+  19 n=27357 copies badge1 98% badge2 0% freeloaders 52%; child keeps badge 294 of 296
+     ___m______=[d__z{.>______<_y_>__]v>,__<____RP>.{y[J__=9__|_c____ (227 alike)
+  01 n=25170 copies badge1 0% badge2 98% freeloaders 42%; child keeps badge 292 of 297
+     __________=[__h!{.>___s)_<X__>_C]_>__P<-D_r__>.{_[___=8_r_s_____ (274 alike)
+second_soup12_w2_r1.dat freeloaders 4988
+  3d n=31810 copies badge1 97% badge2 0% freeloaders 65%; child keeps badge 291 of 292
+     =*i__g__[_E__{.>_)W___<_,_>__]_>$VQ<__Af#C>.{_[__i_________G___= (174 alike)
+  ff n=23347 copies badge1 0% badge2 96% freeloaders 26%; child keeps badge 289 of 294
+     ____=[__a_{.>u____Y<__V>__]_>cO_<______>.{_[_____Y_p_1d=__o_____ (227 alike)
+second_soup12_w2_r2.dat freeloaders 4789
+  3d n=30162 copies badge1 95% badge2 0% freeloaders 57%; child keeps badge 286 of 288
+     ==____PL^____v___[_{.>~_A_`:<_k$>%]_#>_,_<@__|;o>.{__G_[/_)%IH_= (130 alike)
+  ff n=25125 copies badge1 0% badge2 98% freeloaders 33%; child keeps badge 294 of 298
+     ___=,_'________[_{.>6_____<t_$>_]+_>___<__B__h>.{h___[R__=_-____ (167 alike)
+second_soup12_w2_r3.dat freeloaders 6214
+  3d n=36991 copies badge1 93% badge2 0% freeloaders 72%; child keeps badge 280 of 282
+     =_=_____[_[__{._____)_____>_&]_>5_~<__\___>.{_[_____m_________o= (165 alike)
+  ff n=17464 copies badge1 0% badge2 96% freeloaders 19%; child keeps badge 289 of 292
+     ___=q_____1____[o{.>#____P<z_y>_]+_>___<_x_/_@>.{___*[A__=_FX___ (233 alike)
+second_soup12_w3_r1.dat freeloaders 2754
+  2c  2e n=32614 copies badge1 100% badge2 22% freeloaders 25%; child keeps badge 300 of 300
+     .,.._.=_7_K[_{.>N_"_9`<___>__]F>_l<eD____>.{)[<__=oh_[>/3I_...,. (159 alike)
+  2f n=11021 copies badge1 0% badge2 96% freeloaders 51%; child keeps badge 288 of 289
+     /,o_5Mw__0_=___[;{.>__A_~_<__>M]__>___<_)____>.{_[___/=@__._//// (225 alike)
+second_soup12_w3_r2.dat freeloaders 2198
+  2e  c5 n=35822 copies badge1 100% badge2 0% freeloaders 35%; child keeps badge 300 of 300
+     ._h_.x._I3_>Z__o=__<[){.>____De<ly>F]__>___<\9_"_N>.{_[)___=w__. (197 alike)
+  2f n=10395 copies badge1 0% badge2 95% freeloaders 32%; child keeps badge 284 of 285
+     /_/__A/_C__k=_[_{.>M__ktT<__">__]_>_k<_4__J_>.{_[_)_=K0r____/U// (100 alike)
+second_soup12_w3_r3.dat freeloaders 5452
+  2e n=27562 copies badge1 97% badge2 0% freeloaders 62%; child keeps badge 296 of 296
+     ....._I3_>[___=__<[){.>____De<l_>F]__>o__<`9_"_N>.{_[K_7_=1_.... (245 alike)
+  2f n=26316 copies badge1 0% badge2 97% freeloaders 32%; child keeps badge 291 of 292
+     ///@//_.__=/!__[_{.>_SHN__<M_4>__]T>_D<_4__6W>.{_[v3_=_/_;/_=__/ (146 alike)
+second_soup15_w1_r1.dat freeloaders 3602
+  2b n=27291 copies badge1 96% badge2 0% freeloaders 35%; child keeps badge 287 of 287
+     ++_=__[Q___C____{_._1_)___>]6>)TpP__.D_{Q[_k_RWvN_%______,_h=__+ (154 alike)
+  95 n=26232 copies badge1 0% badge2 93% freeloaders 56%; child keeps badge 280 of 282
+     __=_x__6_G__G_[_[#__W$v{__.i_____>_]>Z`/__~_._{I___u____[__=____ (241 alike)
+second_soup15_w1_r2.dat freeloaders 3871
+  2b n=29590 copies badge1 93% badge2 0% freeloaders 47%; child keeps badge 280 of 282
+     +++g'+B=R_[C__QO{_.e_\M@__>]_>_1____._V{_[___J__N___GI_1S5_=__++ (142 alike)
+  95 n=25387 copies badge1 0% badge2 96% freeloaders 48%; child keeps badge 288 of 290
+     _?|=~_[_S______"{O._1U_@__>]_>)__.__.__{;[_ft_D_____HG_W__5_=___ (285 alike)
+second_soup15_w1_r3.dat freeloaders 3651
+  95 n=27562 copies badge1 97% badge2 0% freeloaders 45%; child keeps badge 291 of 291
+     __=h___:__V__zM_o____L[_{__.O_Yd_)>_]>Z6___L_._{_c___yR__[_G=___ (196 alike)
+  2b n=26861 copies badge1 0% badge2 94% freeloaders 47%; child keeps badge 281 of 283
+     ++__=___*N_G__Y_Dj____[_{_~.__Y___>]m>Z__%___._{O~V__[__=B+$__!+ (205 alike)
+second_soup15_w2_r1.dat freeloaders 3180
+  2c n=29419 copies badge1 94% badge2 0% freeloaders 66%; child keeps badge 281 of 283
+     ,_v_O_____c____+____=__[_{__.oRAC__>_]>______.k_{?_E___[_=SG__y, (154 alike)
+  2d n=25511 copies badge1 0% badge2 96% freeloaders 29%; child keeps badge 287 of 287
+     -h|g=__%_____C_n__,K_fu3[b{___.____)>_]>WR_C_1_._{g_____[=4__9Q- (189 alike)
+second_soup15_w2_r2.dat freeloaders 3336
+  2d n=33087 copies badge1 96% badge2 0% freeloaders 58%; child keeps badge 288 of 290
+     -_mn=N____x_7__J_n__I___[_{*D.c__O/)>3]>8____1_.b{__y___[.=_@__- (195 alike)
+  2c n=21394 copies badge1 0% badge2 99% freeloaders 40%; child keeps badge 298 of 298
+     ,__=_\l__V_Wk______,_;k[~{_H.1___Ab>_]>___L__.__{__"@/t[F=e__3_, (186 alike)
+second_soup15_w2_r3.dat freeloaders 3210
+  2d n=30135 copies badge1 98% badge2 0% freeloaders 66%; child keeps badge 294 of 295
+     -_Du\=_[_C__!_{_._1_f_y_>]_>____j_.D_{p[_'__3__Y2p_Gyx_q\_Z=___- (217 alike)
+  2c n=25718 copies badge1 0% badge2 97% freeloaders 32%; child keeps badge 291 of 291
+     ,3____=_[glh_n_{__.@_____>]_>\__z_m.r_{_[|_=%f(_=4ebW__G_I_N__,, (173 alike)
+second_soup15_w4_r1.dat freeloaders 3456
+  fe n=33647 copies badge1 94% badge2 0% freeloaders 56%; child keeps badge 281 of 283
+     _ua=______[__y___{_____a__.>]R>___k__.__{W[___g__,___b=_____R-__ (166 alike)
+  ff n=21018 copies badge1 0% badge2 96% freeloaders 39%; child keeps badge 287 of 290
+     ____=___2Ll_____f____[_{_7.Z____\>Q]>___x\z.N*{__S__5[_ne_=__lf_ (232 alike)
+second_soup15_w4_r2.dat freeloaders 3523
+  fe n=29627 copies badge1 94% badge2 0% freeloaders 66%; child keeps badge 283 of 285
+     _Q_____(_=__H_S%__(_@[_{_2.__Y__1>_]>._xa_zcV&{_M%__0[b__=_U____ (130 alike)
+  ff n=23625 copies badge1 0% badge2 93% freeloaders 25%; child keeps badge 279 of 281
+     _fj__=_IC_[_7____{__.h1x2__>]">\4a__1.l_{_5o_[3fB____F___v=___4_ (134 alike)
+second_soup15_w4_r3.dat freeloaders 3718
+  fe n=29036 copies badge1 97% badge2 0% freeloaders 68%; child keeps badge 290 of 292
+     _iL=_)yx__[___Z__{_kD__a__.>]6>______.__{_[B______~__1=__06_P`__ (113 alike)
+  ff n=25887 copies badge1 0% badge2 96% freeloaders 29%; child keeps badge 289 of 290
+     _f_y_=_aa_[@n__"T{u_.z_U2__>]N>\D___N._L{_[_____A_5__#__R_=-____ (158 alike)
