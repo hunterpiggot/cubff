@@ -33,7 +33,7 @@
 //     check (judged with '=' working, whatever CHECK is) and the commonest
 //     badges in hex. The map at round 20,000 is kept as OUT.r20000.dat.
 //   neighbour_copy_scout pairs MAP.dat    do the two commonest badges copy each other?
-//   neighbour_copy_scout rebalance ARM DEATH SEED EPOCHS MUT MAP.dat OUT [purge|inert]
+//   neighbour_copy_scout rebalance ARM DEATH SEED EPOCHS MUT MAP.dat OUT [purge|inert|nofull|nohalf|watch]
 //     purge (E020): programs that cannot copy are blanked at the start, after the
 //     10% swap, and one that is born is never placed. Same seeds as without it.
 //     OUT.csv then also gets: programs that cannot copy, those that copy
@@ -42,6 +42,11 @@
 //     itself copy its own kind (its mirror image does not count) is never copied.
 //     OUT.csv as with purge ('refused' counts the blocked copies), then the
 //     number of living programs that nobody can copy.
+//     nofull, nohalf (E022): inert split in two. nofull blocks copies only of
+//     full freeloaders (neither the program nor its mirror image copies), nohalf
+//     only of half freeloaders (it does not copy its own kind, its mirror image
+//     does). watch: nothing is blocked, the run is E019's. All three also log who
+//     copies whom, see kWatch below; that draws no random numbers.
 //     E019: X and Y are the commonest and second badge of MAP. In whole 16x16
 //     blocks, owners of one are replaced by random owners of the other until 10%
 //     of the owners are left, then the map runs on with '=' on.
@@ -694,9 +699,18 @@ static void MakeRare(std::vector<Prog> &cell, const std::vector<int> &group, int
   if (label) for (int i = 0; i < n; i++) if (line[i] == 1) cell[i] = donor();
 }
 
+// Logged by nofull, nohalf and watch. First living programs, then events since the
+// last reading, by the label of the program that runs. Workers copy their own kind.
+static const char *kWatch =
+    ",half_rare,full_rare,half_common,full_common"
+    ",tries_rare,empty_rare,kin_rare,rival_rare,half_by_rare,full_by_rare,good_rare"
+    ",tries_common,empty_common,kin_common,rival_common,half_by_common,full_by_common,good_common";
+
 static int Rebalance(char **v) {
   const std::string arm = v[2], out = v[8];
-  const bool purge = v[9] && !strcmp(v[9], "purge"), inert = v[9] && !strcmp(v[9], "inert");
+  const bool purge = v[9] && !strcmp(v[9], "purge"), nofull = v[9] && !strcmp(v[9], "nofull"),
+             nohalf = v[9] && !strcmp(v[9], "nohalf"), split = nofull || nohalf || (v[9] && !strcmp(v[9], "watch")),
+             inert = split || (v[9] && !strcmp(v[9], "inert"));
   if (v[9] && !purge && !inert) { fprintf(stderr, "bad option\n"); return 1; }
   const double death = atof(v[3]), mut = atof(v[6]);
   const int epochs = atoi(v[5]);
@@ -731,6 +745,14 @@ static int Rebalance(char **v) {
     if (works.size() > 2000000) works.clear();
     return works[p] = CopiesItself(p);
   };
+  // 0 worker, 1 half freeloader, 2 full freeloader
+  auto kind_of = [&](const Prog &p) { return works_itself(p) ? 0 : CanCopy(ability_of(p)) ? 1 : 2; };
+  auto blocked = [&](const Prog &p) {
+    if (!split) return !works_itself(p);
+    const int k = kind_of(p);
+    return (nofull && k == 2) || (nohalf && k == 1);
+  };
+  long did[3][7] = {};  // tries, empty children, then children of kin, rivals, half, full; children that copy
   std::vector<uint8_t> occ(n), line(n);
   std::map<std::string, long> badges;
   for (int i = 0; i < n; i++)
@@ -760,20 +782,21 @@ static int Rebalance(char **v) {
     return h;
   };
   fprintf(log, "epoch,alive,checkers,rare_badge,common_badge,rare,common,"
-               "rare_label,common_label%s\n",
+               "rare_label,common_label%s%s\n",
           purge ? ",cannot_copy,copy_any,refused,rare_label_copiers,common_label_copiers"
           : inert ? ",cannot_copy,copy_any,refused,rare_label_copiers,common_label_copiers,uncopyable"
-                  : "");
+                  : "", split ? kWatch : "");
   long refused = 0;
   static const int dx[8] = {-1, 0, 1, -1, 1, -1, 0, 1};
   static const int dy[8] = {-1, -1, -1, 0, 0, 1, 1, 1};
   for (int e = 0;; e++) {
     if (e % 1000 == 0 || e == epochs) {
-      long alive = 0, checkers = 0, by_badge[2] = {}, by_label[3] = {}, kind[4] = {}, copier[3] = {}, dead_end = 0;
+      long alive = 0, checkers = 0, by_badge[2] = {}, by_label[3] = {}, kind[4] = {}, copier[3] = {}, dead_end = 0, idle[3][3] = {};
       for (int i = 0; i < n; i++) {
         if (!occ[i]) continue;
         alive++;
         if (inert) dead_end += !works_itself(cell[i]);
+        if (split) idle[line[i]][kind_of(cell[i])]++;
         if (purge || inert) {
           const int a = ability_of(cell[i]);
           kind[a]++;
@@ -791,6 +814,10 @@ static int Rebalance(char **v) {
       if (purge || inert) fprintf(log, ",%ld,%ld,%ld,%ld,%ld", kind[0] + kind[3], kind[1], refused,
                          copier[1], copier[2]);
       if (inert) fprintf(log, ",%ld", dead_end);
+      if (split) {
+        for (int k : {1, 2}) fprintf(log, ",%ld,%ld", idle[k][1], idle[k][2]);
+        for (int k : {1, 2}) for (long &x : did[k]) { fprintf(log, ",%ld", x); x = 0; }
+      }
       fputc('\n', log);
       refused = 0;
       fflush(log);
@@ -805,11 +832,18 @@ static int Rebalance(char **v) {
       };
       const int b = at(d1), c = at(d2);
       if (!occ[b] || occ[c]) continue;
-      if (inert && !works_itself(cell[b])) { refused++; continue; }
+      if (inert && blocked(cell[b])) { refused++; continue; }
       Prog child = Birth(cell[a], cell[b]);
-      if (Empty(child)) continue;
+      long *seen = did[line[a]];
+      seen[0]++;
+      if (Empty(child)) { seen[1]++; continue; }
       for (auto &x : child) if (rng.unit() < mut) x = rng.next() >> 56;
-      if (Empty(child)) continue;
+      if (Empty(child)) { seen[1]++; continue; }
+      if (split) {
+        const int k = kind_of(cell[b]);
+        seen[k ? 3 + k : line[b] == line[a] ? 2 : 3]++;
+        seen[6] += CanCopy(ability_of(child));
+      }
       if (purge && !CanCopy(ability_of(child))) { refused++; continue; }
       cell[c] = child;
       occ[c] = 1;
