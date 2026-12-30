@@ -33,11 +33,15 @@
 //     check (judged with '=' working, whatever CHECK is) and the commonest
 //     badges in hex. The map at round 20,000 is kept as OUT.r20000.dat.
 //   neighbour_copy_scout pairs MAP.dat    do the two commonest badges copy each other?
-//   neighbour_copy_scout rebalance ARM DEATH SEED EPOCHS MUT MAP.dat OUT [purge]
+//   neighbour_copy_scout rebalance ARM DEATH SEED EPOCHS MUT MAP.dat OUT [purge|inert]
 //     purge (E020): programs that cannot copy are blanked at the start, after the
 //     10% swap, and one that is born is never placed. Same seeds as without it.
 //     OUT.csv then also gets: programs that cannot copy, those that copy
 //     anything, births refused, and all copiers by label.
+//     inert (E021): every child is placed as usual, but a program that does not
+//     itself copy its own kind (its mirror image does not count) is never copied.
+//     OUT.csv as with purge ('refused' counts the blocked copies), then the
+//     number of living programs that nobody can copy.
 //     E019: X and Y are the commonest and second badge of MAP. In whole 16x16
 //     blocks, owners of one are replaced by random owners of the other until 10%
 //     of the owners are left, then the map runs on with '=' on.
@@ -256,6 +260,10 @@ struct NoiseTemplates {
 // 2 = picky: copies its own kind but not noise. A program and its mirror image
 // alternate down a lineage, so a program counts if either of the two copies.
 static bool CanCopy(int ability) { return ability == 1 || ability == 2; }
+
+// p itself copies its own kind, in either orientation. Its mirror image copying
+// does not count.
+static bool CopiesItself(const Prog &p) { return Copies(p, p) || Copies(p, Mirror(p)); }
 
 static int Ability(const Prog &p) {
   static const NoiseTemplates noise;
@@ -688,8 +696,8 @@ static void MakeRare(std::vector<Prog> &cell, const std::vector<int> &group, int
 
 static int Rebalance(char **v) {
   const std::string arm = v[2], out = v[8];
-  const bool purge = v[9] != nullptr;
-  if (purge && strcmp(v[9], "purge")) { fprintf(stderr, "bad option\n"); return 1; }
+  const bool purge = v[9] && !strcmp(v[9], "purge"), inert = v[9] && !strcmp(v[9], "inert");
+  if (v[9] && !purge && !inert) { fprintf(stderr, "bad option\n"); return 1; }
   const double death = atof(v[3]), mut = atof(v[6]);
   const int epochs = atoi(v[5]);
   std::vector<Prog> cell = LoadSoup(v[7]);
@@ -715,6 +723,13 @@ static int Rebalance(char **v) {
     if (it != can.end()) return it->second;
     if (can.size() > 2000000) can.clear();
     return can[p] = Ability(p);
+  };
+  std::unordered_map<Prog, bool, ProgHash> works;
+  auto works_itself = [&](const Prog &p) {
+    auto it = works.find(p);
+    if (it != works.end()) return it->second;
+    if (works.size() > 2000000) works.clear();
+    return works[p] = CopiesItself(p);
   };
   std::vector<uint8_t> occ(n), line(n);
   std::map<std::string, long> badges;
@@ -746,17 +761,20 @@ static int Rebalance(char **v) {
   };
   fprintf(log, "epoch,alive,checkers,rare_badge,common_badge,rare,common,"
                "rare_label,common_label%s\n",
-          purge ? ",cannot_copy,copy_any,refused,rare_label_copiers,common_label_copiers" : "");
+          purge ? ",cannot_copy,copy_any,refused,rare_label_copiers,common_label_copiers"
+          : inert ? ",cannot_copy,copy_any,refused,rare_label_copiers,common_label_copiers,uncopyable"
+                  : "");
   long refused = 0;
   static const int dx[8] = {-1, 0, 1, -1, 1, -1, 0, 1};
   static const int dy[8] = {-1, -1, -1, 0, 0, 1, 1, 1};
   for (int e = 0;; e++) {
     if (e % 1000 == 0 || e == epochs) {
-      long alive = 0, checkers = 0, by_badge[2] = {}, by_label[3] = {}, kind[4] = {}, copier[3] = {};
+      long alive = 0, checkers = 0, by_badge[2] = {}, by_label[3] = {}, kind[4] = {}, copier[3] = {}, dead_end = 0;
       for (int i = 0; i < n; i++) {
         if (!occ[i]) continue;
         alive++;
-        if (purge) {
+        if (inert) dead_end += !works_itself(cell[i]);
+        if (purge || inert) {
           const int a = ability_of(cell[i]);
           kind[a]++;
           copier[line[i]] += CanCopy(a);
@@ -770,8 +788,9 @@ static int Rebalance(char **v) {
       fprintf(log, "%d,%ld,%ld,%s,%s,%ld,%ld,%ld,%ld", e, alive, checkers,
               hex(top[rare - 1]).c_str(), hex(top[2 - rare]).c_str(), by_badge[rare - 1],
               by_badge[2 - rare], by_label[1], by_label[2]);
-      if (purge) fprintf(log, ",%ld,%ld,%ld,%ld,%ld", kind[0] + kind[3], kind[1], refused,
+      if (purge || inert) fprintf(log, ",%ld,%ld,%ld,%ld,%ld", kind[0] + kind[3], kind[1], refused,
                          copier[1], copier[2]);
+      if (inert) fprintf(log, ",%ld", dead_end);
       fputc('\n', log);
       refused = 0;
       fflush(log);
@@ -786,6 +805,7 @@ static int Rebalance(char **v) {
       };
       const int b = at(d1), c = at(d2);
       if (!occ[b] || occ[c]) continue;
+      if (inert && !works_itself(cell[b])) { refused++; continue; }
       Prog child = Birth(cell[a], cell[b]);
       if (Empty(child)) continue;
       for (auto &x : child) if (rng.unit() < mut) x = rng.next() >> 56;
