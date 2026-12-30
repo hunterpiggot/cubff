@@ -46,6 +46,9 @@
 //     same badge and differ only in a hidden label (what chance alone does).
 //     A child gets the label of the neighbour that was copied. OUT.csv, every
 //     1,000 rounds: owners of the rare and common badge, and checkers by label.
+//   neighbour_copy_scout slackers MAP.dat   share of programs counted as copiers
+//     that do not copy their own kind themselves (only their mirror image does),
+//     among all of them and among owners of the commonest badge
 //   neighbour_copy_scout census MAP.dat   one such line for a finished map
 //   neighbour_copy_scout test
 #include <algorithm>
@@ -508,6 +511,35 @@ static int Pairs(const char *path) {
     printf(" (%d alike)\n", bn);
   }
   g_check = false;
+  return 0;
+}
+
+static int Slackers(const char *path) {
+  g_check = true;
+  std::unordered_map<Prog, std::pair<bool, std::string>, ProgHash> known;
+  std::map<std::string, std::pair<long, long>> by;
+  long n = 0, slack = 0;
+  for (const Prog &p : LoadSoup(path)) {
+    if (Empty(p)) continue;
+    auto it = known.find(p);
+    if (it == known.end()) {
+      if (!CanCopy(Ability(p))) continue;
+      it = known.emplace(p, std::make_pair(!Copies(p, p) && !Copies(p, Mirror(p)), Badge(p))).first;
+    }
+    n++;
+    slack += it->second.first;
+    auto &b = by[it->second.second];
+    b.first++;
+    b.second += it->second.first;
+  }
+  g_check = false;
+  std::string top;
+  for (auto &b : by)
+    if (!b.first.empty() && (top.empty() || b.second.first > by[top].first)) top = b.first;
+  printf("%s,%ld,%.1f,", path, n, n ? 100.0 * slack / n : 0);
+  for (unsigned char ch : top) printf("%02x", ch);
+  printf(",%ld,%.1f\n", top.empty() ? 0 : by[top].first,
+         top.empty() ? 0 : 100.0 * by[top].second / by[top].first);
   return 0;
 }
 
@@ -986,6 +1018,7 @@ int main(int c, char **v) {
     Census(stdout, 0, map, occ);
     return 0;
   }
+  if (c == 3 && !strcmp(v[1], "slackers")) return Slackers(v[2]);
   if (c == 3 && !strcmp(v[1], "transplant")) return Transplant(v[2]);
   if (c == 3 && !strcmp(v[1], "who")) return Who(v[2]);
   if (c == 2 && !strcmp(v[1], "test")) return Test();
