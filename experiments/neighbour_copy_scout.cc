@@ -33,7 +33,11 @@
 //     check (judged with '=' working, whatever CHECK is) and the commonest
 //     badges in hex. The map at round 20,000 is kept as OUT.r20000.dat.
 //   neighbour_copy_scout pairs MAP.dat    do the two commonest badges copy each other?
-//   neighbour_copy_scout rebalance ARM DEATH SEED EPOCHS MUT MAP.dat OUT
+//   neighbour_copy_scout rebalance ARM DEATH SEED EPOCHS MUT MAP.dat OUT [purge]
+//     purge (E020): programs that cannot copy are blanked at the start, after the
+//     10% swap, and one that is born is never placed. Same seeds as without it.
+//     OUT.csv then also gets: programs that cannot copy, those that copy
+//     anything, births refused, and all copiers by label.
 //     E019: X and Y are the commonest and second badge of MAP. In whole 16x16
 //     blocks, owners of one are replaced by random owners of the other until 10%
 //     of the owners are left, then the map runs on with '=' on.
@@ -652,6 +656,8 @@ static void MakeRare(std::vector<Prog> &cell, const std::vector<int> &group, int
 
 static int Rebalance(char **v) {
   const std::string arm = v[2], out = v[8];
+  const bool purge = v[9] != nullptr;
+  if (purge && strcmp(v[9], "purge")) { fprintf(stderr, "bad option\n"); return 1; }
   const double death = atof(v[3]), mut = atof(v[6]);
   const int epochs = atoi(v[5]);
   std::vector<Prog> cell = LoadSoup(v[7]);
@@ -671,6 +677,13 @@ static int Rebalance(char **v) {
     if (known.size() > 1000000) known.clear();
     return known[p] = Badge(p);
   };
+  std::unordered_map<Prog, uint8_t, ProgHash> can;
+  auto ability_of = [&](const Prog &p) {
+    auto it = can.find(p);
+    if (it != can.end()) return it->second;
+    if (can.size() > 2000000) can.clear();
+    return can[p] = Ability(p);
+  };
   std::vector<uint8_t> occ(n), line(n);
   std::map<std::string, long> badges;
   for (int i = 0; i < n; i++)
@@ -687,6 +700,9 @@ static int Rebalance(char **v) {
     if (occ[i]) group[i] = badge_of(cell[i]) == top[0] ? 1 : badge_of(cell[i]) == top[1] ? 2 : 0;
   const int rare = arm == "first" ? 1 : 2;
   MakeRare(cell, group, side, rare, arm == "label", rng, line);
+  if (purge)
+    for (int i = 0; i < n; i++)
+      if (occ[i] && !CanCopy(ability_of(cell[i]))) { occ[i] = 0; cell[i].fill(0); line[i] = 0; }
 
   FILE *log = fopen((out + ".csv").c_str(), "w");
   if (!log) { perror(out.c_str()); return 1; }
@@ -697,24 +713,35 @@ static int Rebalance(char **v) {
     return h;
   };
   fprintf(log, "epoch,alive,checkers,rare_badge,common_badge,rare,common,"
-               "rare_label,common_label\n");
+               "rare_label,common_label%s\n",
+          purge ? ",cannot_copy,copy_any,refused,rare_label_copiers,common_label_copiers" : "");
+  long refused = 0;
   static const int dx[8] = {-1, 0, 1, -1, 1, -1, 0, 1};
   static const int dy[8] = {-1, -1, -1, 0, 0, 1, 1, 1};
   for (int e = 0;; e++) {
     if (e % 1000 == 0 || e == epochs) {
-      long alive = 0, checkers = 0, by_badge[2] = {}, by_label[3] = {};
+      long alive = 0, checkers = 0, by_badge[2] = {}, by_label[3] = {}, kind[4] = {}, copier[3] = {};
       for (int i = 0; i < n; i++) {
         if (!occ[i]) continue;
         alive++;
+        if (purge) {
+          const int a = ability_of(cell[i]);
+          kind[a]++;
+          copier[line[i]] += CanCopy(a);
+        }
         const std::string b = badge_of(cell[i]);
         if (b.empty()) continue;
         checkers++;
         by_label[line[i]]++;
         for (int k = 0; k < 2; k++) by_badge[k] += b == top[k];
       }
-      fprintf(log, "%d,%ld,%ld,%s,%s,%ld,%ld,%ld,%ld\n", e, alive, checkers,
+      fprintf(log, "%d,%ld,%ld,%s,%s,%ld,%ld,%ld,%ld", e, alive, checkers,
               hex(top[rare - 1]).c_str(), hex(top[2 - rare]).c_str(), by_badge[rare - 1],
               by_badge[2 - rare], by_label[1], by_label[2]);
+      if (purge) fprintf(log, ",%ld,%ld,%ld,%ld,%ld", kind[0] + kind[3], kind[1], refused,
+                         copier[1], copier[2]);
+      fputc('\n', log);
+      refused = 0;
       fflush(log);
     }
     if (e == epochs) break;
@@ -731,6 +758,7 @@ static int Rebalance(char **v) {
       if (Empty(child)) continue;
       for (auto &x : child) if (rng.unit() < mut) x = rng.next() >> 56;
       if (Empty(child)) continue;
+      if (purge && !CanCopy(ability_of(child))) { refused++; continue; }
       cell[c] = child;
       occ[c] = 1;
       line[c] = line[b];
@@ -947,7 +975,7 @@ static int Stock() {
 int main(int c, char **v) {
   if (c == 11 && !strcmp(v[1], "run")) return Run(v);
   if (c == 10 && !strcmp(v[1], "trial")) return Trial(v);
-  if (c == 9 && !strcmp(v[1], "rebalance")) return Rebalance(v);
+  if ((c == 9 || c == 10) && !strcmp(v[1], "rebalance")) return Rebalance(v);
   if (c == 10 && !strcmp(v[1], "plant")) return Plant(v);
   if (c == 3 && !strcmp(v[1], "badges")) return Badges(v[2]);
   if (c == 3 && !strcmp(v[1], "pairs")) return Pairs(v[2]);
