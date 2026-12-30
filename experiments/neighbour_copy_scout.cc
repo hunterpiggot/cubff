@@ -33,11 +33,21 @@
 //     check (judged with '=' working, whatever CHECK is) and the commonest
 //     badges in hex. The map at round 20,000 is kept as OUT.r20000.dat.
 //   neighbour_copy_scout pairs MAP.dat    do the two commonest badges copy each other?
+//   neighbour_copy_scout rebalance ARM DEATH SEED EPOCHS MUT MAP.dat OUT
+//     E019: X and Y are the commonest and second badge of MAP. In whole 16x16
+//     blocks, owners of one are replaced by random owners of the other until 10%
+//     of the owners are left, then the map runs on with '=' on.
+//     ARM first: X is made rare. ARM second: Y is made rare. ARM label: as second,
+//     but the rare ones are then replaced by X owners too, so both groups have the
+//     same badge and differ only in a hidden label (what chance alone does).
+//     A child gets the label of the neighbour that was copied. OUT.csv, every
+//     1,000 rounds: owners of the rare and common badge, and checkers by label.
 //   neighbour_copy_scout census MAP.dat   one such line for a finished map
 //   neighbour_copy_scout test
 #include <algorithm>
 #include <array>
 #include <cassert>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -611,6 +621,128 @@ static int Run(char **v, bool trial = false) {
   return 0;
 }
 
+// Makes one of two groups rare: see 'rebalance' above. line: 1 rare, 2 common.
+static void MakeRare(std::vector<Prog> &cell, const std::vector<int> &group, int side,
+                     int rare, bool label, Rng &rng, std::vector<uint8_t> &line) {
+  const int n = cell.size(), common = 3 - rare, kBlock = 16;
+  std::vector<Prog> donors;
+  long left = 0;
+  for (int i = 0; i < n; i++) {
+    line[i] = group[i] == rare ? 1 : group[i] == common ? 2 : 0;
+    if (group[i] == common) donors.push_back(cell[i]);
+    left += line[i] == 1;
+  }
+  const long want = std::lround((left + (long)donors.size()) * 0.1);
+  auto donor = [&] { return donors[rng.below(donors.size())]; };
+  const int wide = (side + kBlock - 1) / kBlock;
+  std::vector<int> block(wide * wide);
+  for (size_t k = 0; k < block.size(); k++) block[k] = k;
+  for (size_t k = block.size(); k > 1; k--) std::swap(block[k - 1], block[rng.below(k)]);
+  for (int b : block)
+    for (int y = b / wide * kBlock; y < std::min(side, (b / wide + 1) * kBlock); y++)
+      for (int x = b % wide * kBlock; x < std::min(side, (b % wide + 1) * kBlock); x++) {
+        const int i = y * side + x;
+        if (line[i] != 1 || left <= want) continue;
+        cell[i] = donor();
+        line[i] = 2;
+        left--;
+      }
+  if (label) for (int i = 0; i < n; i++) if (line[i] == 1) cell[i] = donor();
+}
+
+static int Rebalance(char **v) {
+  const std::string arm = v[2], out = v[8];
+  const double death = atof(v[3]), mut = atof(v[6]);
+  const int epochs = atoi(v[5]);
+  std::vector<Prog> cell = LoadSoup(v[7]);
+  const int n = cell.size();
+  int side = 1;
+  while (side * side < n) side++;
+  if (side * side != n || (arm != "first" && arm != "second" && arm != "label")) {
+    fprintf(stderr, "bad MAP or ARM\n");
+    return 1;
+  }
+  g_check = true;
+  Rng rng(atoll(v[4]));
+  std::unordered_map<Prog, std::string, ProgHash> known;
+  auto badge_of = [&](const Prog &p) {
+    auto it = known.find(p);
+    if (it != known.end()) return it->second;
+    if (known.size() > 1000000) known.clear();
+    return known[p] = Badge(p);
+  };
+  std::vector<uint8_t> occ(n), line(n);
+  std::map<std::string, long> badges;
+  for (int i = 0; i < n; i++)
+    if ((occ[i] = !Empty(cell[i])) && !badge_of(cell[i]).empty()) badges[badge_of(cell[i])]++;
+  std::string top[2];
+  for (auto &t : top) {
+    long best = 0;
+    for (auto &b : badges) if (b.second > best) { best = b.second; t = b.first; }
+    badges.erase(t);
+  }
+  if (top[1].empty()) { fprintf(stderr, "fewer than two badges\n"); return 1; }
+  std::vector<int> group(n, 0);
+  for (int i = 0; i < n; i++)
+    if (occ[i]) group[i] = badge_of(cell[i]) == top[0] ? 1 : badge_of(cell[i]) == top[1] ? 2 : 0;
+  const int rare = arm == "first" ? 1 : 2;
+  MakeRare(cell, group, side, rare, arm == "label", rng, line);
+
+  FILE *log = fopen((out + ".csv").c_str(), "w");
+  if (!log) { perror(out.c_str()); return 1; }
+  auto hex = [](const std::string &s) {
+    std::string h;
+    char b[3];
+    for (unsigned char ch : s) { snprintf(b, 3, "%02x", ch); h += b; }
+    return h;
+  };
+  fprintf(log, "epoch,alive,checkers,rare_badge,common_badge,rare,common,"
+               "rare_label,common_label\n");
+  static const int dx[8] = {-1, 0, 1, -1, 1, -1, 0, 1};
+  static const int dy[8] = {-1, -1, -1, 0, 0, 1, 1, 1};
+  for (int e = 0;; e++) {
+    if (e % 1000 == 0 || e == epochs) {
+      long alive = 0, checkers = 0, by_badge[2] = {}, by_label[3] = {};
+      for (int i = 0; i < n; i++) {
+        if (!occ[i]) continue;
+        alive++;
+        const std::string b = badge_of(cell[i]);
+        if (b.empty()) continue;
+        checkers++;
+        by_label[line[i]]++;
+        for (int k = 0; k < 2; k++) by_badge[k] += b == top[k];
+      }
+      fprintf(log, "%d,%ld,%ld,%s,%s,%ld,%ld,%ld,%ld\n", e, alive, checkers,
+              hex(top[rare - 1]).c_str(), hex(top[2 - rare]).c_str(), by_badge[rare - 1],
+              by_badge[2 - rare], by_label[1], by_label[2]);
+      fflush(log);
+    }
+    if (e == epochs) break;
+    for (int k = 0; k < n; k++) {
+      const int a = rng.below(n);
+      if (!occ[a]) continue;
+      const int d1 = rng.below(8), d2 = (d1 + 1 + rng.below(7)) % 8;
+      auto at = [&](int d) {
+        return (a / side + dy[d] + side) % side * side + (a % side + dx[d] + side) % side;
+      };
+      const int b = at(d1), c = at(d2);
+      if (!occ[b] || occ[c]) continue;
+      Prog child = Birth(cell[a], cell[b]);
+      if (Empty(child)) continue;
+      for (auto &x : child) if (rng.unit() < mut) x = rng.next() >> 56;
+      if (Empty(child)) continue;
+      cell[c] = child;
+      occ[c] = 1;
+      line[c] = line[b];
+    }
+    for (int i = 0; i < n; i++)
+      if (occ[i] && rng.unit() < death) { occ[i] = 0; cell[i].fill(0); line[i] = 0; }
+  }
+  fclose(log);
+  SaveMap(out + ".dat", epochs, cell);
+  return 0;
+}
+
 static int Trial(char **v) {
   if (strcmp(v[2], "on") && strcmp(v[2], "off")) {
     fprintf(stderr, "bad CHECK\n");
@@ -773,6 +905,29 @@ static int Test() {
   // The badge read from the code is the planted one; a twin has none.
   CHECK(Badge(chk) == "K" && Badge(Planted(true, 'L')) == "L" && Badge(twin).empty());
   CHECK(Badge(push).empty() && Badge(junk).empty());
+  // Rebalance: 300 K and 100 L owners on a 32x32 map. Either can be made rare (40
+  // left); nothing else is touched; in the label arm all owners end up with K.
+  for (int arm = 0; arm < 3; arm++) {
+    std::vector<Prog> cell(1024, Prog{});
+    std::vector<int> group(1024, 0);
+    std::vector<uint8_t> line(1024);
+    for (int i = 0; i < 1024; i++) {
+      group[i] = i % 5 == 0 && i < 500 ? 2 : i % 5 == 1 || i % 5 == 2 ? (i < 750 ? 1 : 0) : 0;
+      cell[i] = group[i] == 1 ? Planted(true) : group[i] == 2 ? Planted(true, 'L') : junk;
+    }
+    Rng q(5);
+    MakeRare(cell, group, 32, arm == 0 ? 1 : 2, arm == 2, q, line);
+    long k = 0, l = 0, other = 0, tag = 0;
+    for (int i = 0; i < 1024; i++) {
+      k += cell[i] == Planted(true);
+      l += cell[i] == Planted(true, 'L');
+      other += cell[i] == junk;
+      tag += line[i] == 1;
+      CHECK((group[i] == 0) == (line[i] == 0));
+    }
+    CHECK(k + l == 400 && other == 624 && tag == 40);
+    CHECK((arm == 0 && k == 40) || (arm == 1 && l == 40) || (arm == 2 && l == 0));
+  }
   g_check = false;
   printf("all tests passed\n");
   return 0;
@@ -792,6 +947,7 @@ static int Stock() {
 int main(int c, char **v) {
   if (c == 11 && !strcmp(v[1], "run")) return Run(v);
   if (c == 10 && !strcmp(v[1], "trial")) return Trial(v);
+  if (c == 9 && !strcmp(v[1], "rebalance")) return Rebalance(v);
   if (c == 10 && !strcmp(v[1], "plant")) return Plant(v);
   if (c == 3 && !strcmp(v[1], "badges")) return Badges(v[2]);
   if (c == 3 && !strcmp(v[1], "pairs")) return Pairs(v[2]);
