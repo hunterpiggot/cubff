@@ -1,0 +1,3 @@
+E019 prediction, recorded before any result was opened or scored.
+Hunter, 2026-12-30T02:12:15Z (2026-12-29 7:12 PM MST), word for word: "6 or more I think"
+Meaning: at least 6 of the 9 worlds pass the rule in experiments/e019_score.py (commit 91d28e8).
