@@ -1,0 +1,4 @@
+E020 prediction, recorded before any result was opened or scored.
+Hunter, 2026-12-30T03:54:35Z (2026-12-29 8:54 PM MST), word for word: "6 to 9 I think"
+Meaning: 6 to 9 of the 9 worlds pass the rule in experiments/e020_score.py (commit 12bd3b1),
+that is, the rare group still climbs back without freeloaders.
